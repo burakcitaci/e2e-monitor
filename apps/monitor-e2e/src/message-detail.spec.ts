@@ -78,7 +78,7 @@ test('compact list opens a refreshable message detail with payload, subscriber a
     }
   });
   await page.goto('/');
-  await expect(page.getByRole('columnheader')).toHaveCount(6);
+  await expect(page.getByRole('columnheader')).toHaveCount(7);
   const row = page.getByRole('row').filter({ hasText: '{"amount":42}' });
   await expect(row.getByText('Completed', { exact: true })).toBeVisible();
   await expect(row.getByText('Received', { exact: true })).toHaveCount(0);
