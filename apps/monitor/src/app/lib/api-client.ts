@@ -123,7 +123,9 @@ class ApiClient {
   }
 
   async deletePolicy(id: string) {
-    await this.request(`/policies/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    await this.request(`/policies/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
   }
 
   async getPolicy(id: string, minutes?: number) {
@@ -158,6 +160,7 @@ class ApiClient {
           'Content-Type': 'application/json',
           ...options?.headers,
         },
+        signal: options?.signal ?? AbortSignal.timeout(45000),
         credentials: 'include', // Include cookies for CORS requests
         ...options,
       });
@@ -181,7 +184,7 @@ class ApiClient {
           // Log the actual data received for debugging
           console.error('Schema validation failed:', {
             endpoint,
-            receivedData: data,
+            status: response.status,
             error: parseError,
           });
           const errorMessage =
@@ -543,10 +546,9 @@ class ApiClient {
   }
 
   async deleteMessageResource(id: string): Promise<void> {
-    const response = await this.request(
-      `/message-resources/resources/${id}`,
-      { method: 'DELETE' },
-    );
+    const response = await this.request(`/message-resources/resources/${id}`, {
+      method: 'DELETE',
+    });
     if (!isApiResponse(response) || !response.success) {
       throw new ApiError(
         500,

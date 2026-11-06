@@ -49,7 +49,13 @@ export function evaluatePolicy(
     const receivedAt = delivery?.receivedAt
       ? Date.parse(delivery.receivedAt)
       : undefined;
-    const latencySeconds = receivedAt ? (receivedAt - sentAt) / 1000 : null;
+    if (
+      receivedAt !== undefined &&
+      (!Number.isFinite(receivedAt) || receivedAt < sentAt)
+    )
+      return [];
+    const latencySeconds =
+      receivedAt !== undefined ? (receivedAt - sentAt) / 1000 : null;
     let outcome: PolicyOutcome;
     if (receivedAt !== undefined) {
       outcome = receivedAt <= deadline ? 'passed' : 'late';

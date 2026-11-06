@@ -81,3 +81,16 @@ describe('policy evaluator', () => {
     expect(result.status).toBe('insufficient_data');
   });
 });
+
+describe('invalid policy timing', () => {
+  it('does not count a receipt before publication as passing', () => {
+    const result = evaluatePolicy(
+      policy,
+      [capture('skew', '2026-10-23T10:00:00Z', '2026-10-23T09:59:59Z')],
+      new Date('2026-10-23T10:00:10Z'),
+    );
+    expect(result.counts.passed).toBe(0);
+    expect(result.p95Seconds).toBeNull();
+    expect(result.status).toBe('no_data');
+  });
+});

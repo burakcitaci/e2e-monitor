@@ -46,7 +46,7 @@ export class AppConfigService {
     return this.config.get<string>('MONGO_AUTH_SOURCE', 'admin');
   }
   get throttleTtl(): number {
-    return this.config.get<number>('THROTTLE_TTL', 60);
+    return this.config.get<number>('THROTTLE_TTL', 60) * 1000;
   }
   get throttleLimit(): number {
     return this.config.get<number>('THROTTLE_LIMIT', 60);

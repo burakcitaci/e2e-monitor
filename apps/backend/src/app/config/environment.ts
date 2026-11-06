@@ -13,8 +13,8 @@ export const environmentSchema = Joi.object({
   ),
   MONGO_MESSAGE_DB: Joi.string().default('MessageTrackingDb'),
   MONGO_AUTH_SOURCE: Joi.string().default('admin'),
-  THROTTLE_TTL: Joi.number().default(60),
-  THROTTLE_LIMIT: Joi.number().default(60),
+  THROTTLE_TTL: Joi.number().integer().positive().default(60),
+  THROTTLE_LIMIT: Joi.number().integer().positive().default(60),
   SERVICE_BUS_ADMIN_CONNECTION_STRING: Joi.string().default(
     'Endpoint=sb://localhost:5300;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;',
   ),

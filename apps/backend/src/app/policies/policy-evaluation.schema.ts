@@ -9,4 +9,11 @@ export class PolicyEvaluation {
 
 export const PolicyEvaluationSchema =
   SchemaFactory.createForClass(PolicyEvaluation);
+const retentionDays = Number(process.env['POLICY_EVALUATION_RETENTION_DAYS']);
+if (Number.isFinite(retentionDays) && retentionDays > 0) {
+  PolicyEvaluationSchema.index(
+    { createdAt: 1 },
+    { expireAfterSeconds: retentionDays * 86400 },
+  );
+}
 PolicyEvaluationSchema.index({ policyId: 1, evaluatedAt: -1 });

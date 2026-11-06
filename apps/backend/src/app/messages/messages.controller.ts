@@ -117,6 +117,8 @@ export class MessagesController {
 
   @Delete('tracking/:id')
   async deleteTrackingMessage(@Param('id') id: string) {
+    if (!isValidObjectId(id))
+      throw new BadRequestException('Invalid history ID');
     await this.messagesService.removeTracking(id);
     this.logger.log(`Deleted tracking message ${id}`);
     return {

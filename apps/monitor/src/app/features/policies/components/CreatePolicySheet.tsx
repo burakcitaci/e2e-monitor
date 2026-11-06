@@ -58,12 +58,36 @@ export function CreatePolicySheet({
             Provider
             <select
               value={form.provider}
-              onChange={(e) => setForm({ ...form, provider: e.target.value as 'azure' | 'aws' })}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  provider: e.target.value as 'azure' | 'aws',
+                })
+              }
               className="mt-1 h-10 w-full rounded border bg-background px-3 py-2 font-normal"
             >
               <option value="azure">Azure Service Bus</option>
               <option value="aws">AWS</option>
             </select>
+          </label>
+          <label className="block text-sm font-medium">
+            Namespace (empty matches all)
+            <Input
+              value={form.namespace}
+              onChange={(event) =>
+                setForm({ ...form, namespace: event.target.value })
+              }
+            />
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={form.enabled}
+              onChange={(event) =>
+                setForm({ ...form, enabled: event.target.checked })
+              }
+            />
+            Enabled
           </label>
           {textFields.map(([field, label]) => (
             <label key={field} className="block min-w-0 text-sm font-medium">

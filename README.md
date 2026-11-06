@@ -66,6 +66,55 @@ configured CORS origins support credentials, and error responses retain their
 
 ## Start locally
 
+Install **Node.js 22** (the version in `.nvmrc`) and **Docker with Compose v2**,
+start Docker, then run these commands from your clone on Windows, macOS, or Linux:
+
+```sh
+node manage.cjs install
+node manage.cjs start
+```
+
+The installer uses the repository's bundled Yarn with the lockfile, creates `.env`
+from `.env.example` only when missing, and keeps existing settings. No global Yarn
+installation is needed. The first installation needs internet access; Docker may
+also need to download images. The script does not install Node.js or Docker.
+
+`start` starts MongoDB and runs the backend and monitor together in the foreground.
+It also installs dependencies on first use if installation was skipped. MongoDB
+is sufficient to browse captured messages and policies. To provision local Azure
+Service Bus and AWS resources, start all configured emulators instead:
+
+```sh
+node manage.cjs start --all
+```
+
+`--all` uses the Microsoft EULA acceptance settings already present in
+`docker-compose.yml`; review those terms before using the Azure emulator. Compose
+waits for container startup/available health checks, which do not guarantee Azure
+management readiness. If provisioning initially fails, check the logs and retry
+after the emulator finishes initializing.
+
+| Command | Purpose |
+| --- | --- |
+| `node manage.cjs install` | Install/update locked dependencies; preserve `.env` |
+| `node manage.cjs start` | Start MongoDB, API, and monitor |
+| `node manage.cjs start --all` | Start all broker dependencies, API, and monitor |
+| `node manage.cjs stop` | Stop Compose services while preserving data |
+| `node manage.cjs status` | Show running and stopped Compose containers |
+| `node manage.cjs logs` | Follow container logs; press Ctrl+C to exit |
+| `node manage.cjs help` | Show usage |
+
+Press **Ctrl+C** in the start terminal to stop the API and UI, then run
+`node manage.cjs stop` to stop the containers. API/UI logs appear in the start
+terminal; `logs` shows container logs. Run `install` again after pulling dependency
+changes. If Docker checks fail, start Docker and check that `docker info` and
+`docker compose version` work. Port conflicts appear in Compose or application
+output; default ports are 4200/3000/27017, plus 5672/5300/4566 with `--all`.
+Set `GEMINI_API_KEY` in `.env` and restart to enable optional AI chat. The C#
+example additionally requires its documented .NET SDK and is not launched here.
+
+Manual setup remains available with Yarn Classic 1.22:
+
 ```powershell
 nvm use
 yarn install --frozen-lockfile

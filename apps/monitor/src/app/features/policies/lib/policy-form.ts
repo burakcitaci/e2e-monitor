@@ -2,6 +2,8 @@ import type { Policy } from '../../../lib/schemas';
 
 export const emptyPolicyForm: {
   name: string;
+  namespace: string;
+  enabled: boolean;
   provider: 'azure' | 'aws';
   sourceService: string;
   destinationService: string;
@@ -13,6 +15,8 @@ export const emptyPolicyForm: {
   minimumSampleCount: string;
 } = {
   name: '',
+  namespace: '',
+  enabled: true,
   provider: 'azure',
   sourceService: '',
   destinationService: '',
@@ -30,11 +34,11 @@ export function policyFromForm(
 ): Omit<Policy, '_id' | 'effectiveFrom' | 'latestEvaluation'> {
   return {
     ...form,
-    namespace: '',
+    namespace: form.namespace.trim(),
     thresholdSeconds: Number(form.thresholdSeconds),
     requiredSuccessPercentage: Number(form.requiredSuccessPercentage),
     evaluationWindowMinutes: Number(form.evaluationWindowMinutes),
     minimumSampleCount: Number(form.minimumSampleCount),
-    enabled: true,
+    enabled: form.enabled,
   };
 }

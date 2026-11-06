@@ -23,7 +23,11 @@ export const CapturedMessageSchema = new Schema<CapturedMessage>(
   },
   { collection: 'CapturedMessages', timestamps: true },
 );
-CapturedMessageSchema.index({ 'state.namespace': 1, 'state.destination': 1, 'state.sent.occurredAt': 1 });
+CapturedMessageSchema.index({
+  'state.namespace': 1,
+  'state.destination': 1,
+  'state.sent.occurredAt': 1,
+});
 
 @Injectable()
 export class CaptureService {
@@ -98,7 +102,7 @@ export class CaptureService {
   ) {
     const items = await this.model
       .find({
-        'state.namespace': namespace,
+        ...(namespace ? { 'state.namespace': namespace } : {}),
         'state.destination': destination,
         $expr: {
           $let: {

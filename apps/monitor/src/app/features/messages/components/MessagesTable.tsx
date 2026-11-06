@@ -44,6 +44,7 @@ export const MessagesTable = ({
         searchKey="body"
         searchPlaceholder="Search message body..."
         onRowClick={(message) => navigate(messageDetailPath(message))}
+        canSelectRow={(message) => message.trackingSource !== 'capture'}
         onDeleteRow={(message) => deleteMessage.mutateAsync(message._id)}
       />
     </div>

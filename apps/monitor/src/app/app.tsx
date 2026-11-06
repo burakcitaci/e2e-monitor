@@ -53,6 +53,15 @@ export function App() {
               path="/azure-service-bus"
               element={<Navigate to="/" replace />}
             />
+            <Route
+              path="*"
+              element={
+                <div className="p-6">
+                  <h1>Page not found</h1>
+                  <a href="/">Back to messages</a>
+                </div>
+              }
+            />
           </Routes>
         </div>
         <ChatFloatingAction />

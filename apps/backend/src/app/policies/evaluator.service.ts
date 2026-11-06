@@ -48,28 +48,15 @@ export class EvaluatorService
     this.running = true;
     try {
       const policies = await this.policies.find().lean().exec();
-      const evaluatedAt = new Date();
-      if (policies.length) {
-        const evaluations = await Promise.all(
-          policies.map(async (policy) => ({
-            policyId: String(policy._id),
-            evaluatedAt,
-            result: this.result(
-              policy,
-              await this.capture.statesInRange(
-                policy.namespace,
-                policy.destination,
-                new Date(
-                  evaluatedAt.getTime() -
-                    policy.evaluationWindowMinutes * 60_000,
-                ),
-                evaluatedAt,
-              ),
-              evaluatedAt,
-            ),
-          })),
-        );
-        await this.evaluations.insertMany(evaluations);
+      for (const policy of policies) {
+        try {
+          await this.evaluateOne(policy);
+        } catch (error) {
+          this.logger.error(
+            'Policy evaluation failed: ' + String(policy._id),
+            error,
+          );
+        }
       }
     } catch (error) {
       this.logger.error('Scheduled policy evaluation failed', error);
@@ -82,7 +69,14 @@ export class EvaluatorService
     const evaluatedAt = new Date();
     const result = this.result(
       policy,
-      await this.capture.allStates(),
+      await this.capture.statesInRange(
+        policy.namespace,
+        policy.destination,
+        new Date(
+          evaluatedAt.getTime() - policy.evaluationWindowMinutes * 60000,
+        ),
+        evaluatedAt,
+      ),
       evaluatedAt,
     );
     await this.evaluations.create({

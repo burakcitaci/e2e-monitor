@@ -52,6 +52,7 @@ interface DataTableProps<TData, TValue> {
   searchPlaceholder?: string;
   onAdd?: () => void;
   onRowClick?: (row: TData) => void;
+  canSelectRow?: (row: TData) => boolean;
   onDeleteRow?: (row: TData) => Promise<unknown>;
   onEditRow?: (row: TData) => void;
   deleteDescription?: string;
@@ -66,6 +67,7 @@ export function DataTable<TData, TValue>({
   onAdd,
   onRowClick,
   onDeleteRow,
+  canSelectRow,
   onEditRow,
   deleteDescription = 'This cannot be undone.',
   tableClassName,
@@ -105,7 +107,9 @@ export function DataTable<TData, TValue>({
       rowSelection,
       columnFilters,
     },
-    enableRowSelection: true,
+    enableRowSelection: canSelectRow
+      ? (row) => canSelectRow(row.original)
+      : true,
     enableColumnFilters: true,
     onRowSelectionChange: setRowSelection,
     onSortingChange: setSorting,
@@ -256,6 +260,7 @@ export function DataTable<TData, TValue>({
                   <TableCell className="w-10 px-3 py-1.5">
                     <SelectionCheckbox
                       aria-label={`Select row ${row.index + 1}`}
+                      disabled={!row.getCanSelect()}
                       checked={row.getIsSelected()}
                       onChange={row.getToggleSelectedHandler()}
                     />

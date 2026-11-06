@@ -12,6 +12,7 @@ export const MessagesPage = () => {
     isLoading,
     error,
     refetch,
+    dataUpdatedAt,
   } = useTrackingMessages();
 
   const stats = React.useMemo(() => {
@@ -33,18 +34,27 @@ export const MessagesPage = () => {
     );
   }
 
+  if (error && !dataUpdatedAt)
+    return (
+      <Page>
+        <PageHeader title="Tracking Messages" />
+        <PageState
+          title="Could not load messages"
+          description={error.message}
+          retry={() => void refetch()}
+        />
+      </Page>
+    );
   return (
     <Page>
-      <PageHeader
-        title="Tracking Messages"
-      />
+      <PageHeader title="Tracking Messages" />
       <div className="flex flex-col gap-4 w-full flex-1 min-h-0 min-w-0">
         {error && (
           <PageState
             title="Failed to Load Tracking Messages"
             description={
               (error as Error)?.message?.includes('Failed to fetch')
-                ? 'Backend server is not running on port 3000. Please ensure it is running.'
+                ? 'Could not connect to the configured API. Check connectivity and retry.'
                 : (error as Error)?.message ||
                   'Failed to load tracking messages'
             }
