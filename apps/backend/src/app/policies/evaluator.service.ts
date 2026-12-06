@@ -68,7 +68,7 @@ export class EvaluatorService
 
   async evaluateOne(policy: Policy & { _id: unknown }) {
     const evaluatedAt = new Date();
-    const { messages: _messages, ...result } = this.result(
+    const { messages, ...result } = this.result(
       policy,
       await this.capture.statesInRange(
         policy.namespace,
@@ -80,6 +80,7 @@ export class EvaluatorService
       ),
       evaluatedAt,
     );
+    void messages;
     await this.evaluations.create({
       policyId: String(policy._id),
       evaluatedAt,
