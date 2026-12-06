@@ -9,6 +9,12 @@ export class AppConfigService {
   get port(): number {
     return this.config.get<number>('PORT', 3000);
   }
+
+  get listenHost(): string {
+    return this.config.get('MONITOR_ACCESS_MODE') === 'shared'
+      ? '0.0.0.0'
+      : '127.0.0.1';
+  }
   get nodeEnv(): string {
     return this.config.get<string>('NODE_ENV', 'development');
   }

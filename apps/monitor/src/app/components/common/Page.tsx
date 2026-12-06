@@ -129,3 +129,83 @@ export function PageState({
     </div>
   );
 }
+
+export function CollectionState({
+  name,
+  loading,
+  error,
+  updatedAt,
+  empty,
+  emptyTitle,
+  filtered,
+  retry,
+}: {
+  name: string;
+  loading: boolean;
+  error: Error | null;
+  updatedAt: number;
+  empty: boolean;
+  emptyTitle?: string;
+  filtered?: boolean;
+  retry: () => void;
+}) {
+  if (loading) return <PageState title={`Loading ${name}…`} />;
+  if (error)
+    return (
+      <PageState
+        title={
+          updatedAt ? `Could not refresh ${name}` : `Could not load ${name}`
+        }
+        description={
+          updatedAt
+            ? `Showing data loaded at ${new Date(updatedAt).toLocaleTimeString()}. ${error.message}`
+            : error.message
+        }
+        retry={retry}
+      />
+    );
+  if (empty && !filtered)
+    return <PageState title={emptyTitle ?? `No ${name} yet`} />;
+  return null;
+}
+
+export function PagePagination({
+  page,
+  size,
+  total,
+  onChange,
+}: {
+  page: number;
+  size: number;
+  total: number;
+  onChange: (page: number) => void;
+}) {
+  const pages = Math.max(1, Math.ceil(total / size));
+  if (pages === 1 && page === 1) return null;
+  return (
+    <nav
+      aria-label="Pagination"
+      className="flex flex-wrap items-center justify-end gap-2"
+    >
+      <span className="text-muted-foreground">
+        Page {page} of {pages}
+      </span>
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={page <= 1}
+        onClick={() => onChange(page > pages ? pages : page - 1)}
+      >
+        Previous
+      </Button>
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={page >= pages}
+        onClick={() => onChange(page + 1)}
+      >
+        Next
+      </Button>
+    </nav>
+  );
+}

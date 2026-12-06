@@ -10,6 +10,8 @@ import { CaptureService } from '../capture/capture.service';
 import { PolicyEvaluation } from './policy-evaluation.schema';
 import { evaluatePolicy, EvaluationPolicy } from './policy-evaluator';
 import { Policy } from './policy.schema';
+import { latencyBuckets } from '@e2e-monitor/entities';
+import { PolicyHistoryQueryDto } from './policy.dto';
 
 const EVALUATION_INTERVAL_MS = 30_000;
 const MAX_HISTORY = 240;
@@ -51,15 +53,14 @@ export class EvaluatorService
       for (const policy of policies) {
         try {
           await this.evaluateOne(policy);
-        } catch (error) {
+        } catch {
           this.logger.error(
-            'Policy evaluation failed: ' + String(policy._id),
-            error,
+            `Policy evaluation failed for ${String(policy._id)}`,
           );
         }
       }
-    } catch (error) {
-      this.logger.error('Scheduled policy evaluation failed', error);
+    } catch {
+      this.logger.error('Scheduled policy evaluation failed');
     } finally {
       this.running = false;
     }
@@ -67,7 +68,7 @@ export class EvaluatorService
 
   async evaluateOne(policy: Policy & { _id: unknown }) {
     const evaluatedAt = new Date();
-    const result = this.result(
+    const { messages: _messages, ...result } = this.result(
       policy,
       await this.capture.statesInRange(
         policy.namespace,
@@ -82,7 +83,7 @@ export class EvaluatorService
     await this.evaluations.create({
       policyId: String(policy._id),
       evaluatedAt,
-      result,
+      result: { ...result, policyUpdatedAt: policy.updatedAt?.toISOString() },
     });
     return result;
   }
@@ -92,23 +93,28 @@ export class EvaluatorService
     const rows = await this.evaluations
       .aggregate<{ _id: string; result: Record<string, unknown> }>([
         { $match: { policyId: { $in: policyIds } } },
-        { $sort: { evaluatedAt: -1 } },
+        { $unset: 'result.messages' },
+        { $sort: { 'result.policyUpdatedAt': -1, evaluatedAt: -1 } },
         { $group: { _id: '$policyId', result: { $first: '$result' } } },
       ])
       .exec();
     return new Map(rows.map((row) => [row._id, row.result]));
   }
 
-  async analyzeRange(policy: Policy & { _id: unknown }, minutes: number) {
+  async analyzeRange(
+    policy: EvaluationPolicy & { _id: unknown; name?: string },
+    minutes: number,
+    evidence?: Pick<PolicyHistoryQueryDto, 'evidencePage' | 'evidenceSearch'>,
+  ) {
     const now = new Date();
     const from = new Date(now.getTime() - minutes * 60_000);
     const captures = await this.capture.statesInRange(
-      policy.namespace,
+      policy.namespace ?? '',
       policy.destination,
       from,
       now,
     );
-    return {
+    const result = {
       ...this.result(
         { ...policy, effectiveFrom: from, evaluationWindowMinutes: minutes },
         captures,
@@ -117,6 +123,37 @@ export class EvaluatorService
       from: from.toISOString(),
       to: now.toISOString(),
     };
+    if (!evidence) return result;
+
+    const { messages, ...summary } = result;
+    const search = evidence.evidenceSearch?.trim().toLowerCase();
+    const matching = search
+      ? messages.filter(
+          (message) =>
+            message.messageId.toLowerCase().includes(search) ||
+            message.detailId.includes(search),
+        )
+      : messages;
+    matching.sort(
+      (a, b) =>
+        Date.parse(b.sentAt) - Date.parse(a.sentAt) ||
+        b.detailId.localeCompare(a.detailId),
+    );
+    const size = 25;
+    const start = (evidence.evidencePage - 1) * size;
+    const aggregate = minutes >= 1440 || messages.length > 120;
+    return {
+      ...summary,
+      messages: aggregate ? [] : messages,
+      buckets: aggregate
+        ? latencyBuckets(messages, from.getTime(), now.getTime())
+        : undefined,
+      evidence: {
+        items: matching.slice(start, start + size),
+        total: matching.length,
+        size,
+      },
+    };
   }
 
   async history(policyId: string) {
@@ -124,6 +161,7 @@ export class EvaluatorService
       .find({ policyId })
       .sort({ evaluatedAt: -1 })
       .limit(MAX_HISTORY)
+      .select({ 'result.messages': 0 })
       .lean()
       .exec();
     return rows.map((row) => row.result).reverse();
@@ -135,7 +173,7 @@ export class EvaluatorService
 
   private result(
     policy: EvaluationPolicy & { _id: unknown },
-    captures: Awaited<ReturnType<CaptureService['allStates']>>,
+    captures: Awaited<ReturnType<CaptureService['statesInRange']>>,
     evaluatedAt: Date,
   ) {
     return {

@@ -1,7 +1,7 @@
 export function MessageActions({
   message,
 }: {
-  message: { trackingSource?: 'capture' };
+  message: { trackingSource?: 'capture' | 'legacy' };
 }) {
   return (
     <span

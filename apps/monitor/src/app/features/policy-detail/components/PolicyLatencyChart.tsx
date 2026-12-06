@@ -27,11 +27,13 @@ export function PolicyLatencyChart({
   const rangeFrom = Date.parse(from ?? '');
   const rangeTo = Date.parse(to ?? '');
   const aggregated =
-    Number.isFinite(rangeFrom) &&
-    Number.isFinite(rangeTo) &&
-    (rangeTo - rangeFrom >= 86_400_000 || evaluation.messages.length > 120);
+    Boolean(evaluation.buckets) ||
+    (Number.isFinite(rangeFrom) &&
+      Number.isFinite(rangeTo) &&
+      (rangeTo - rangeFrom >= 86_400_000 || evaluation.messages.length > 120));
   const buckets = aggregated
-    ? latencyBuckets(evaluation.messages, rangeFrom, rangeTo)
+    ? (evaluation.buckets ??
+      latencyBuckets(evaluation.messages, rangeFrom, rangeTo))
     : null;
   const plotSpacing = aggregated ? 'time' : spacing;
   const data = evaluation.messages
@@ -73,14 +75,14 @@ export function PolicyLatencyChart({
       : maximum <= evaluation.thresholdSeconds
         ? 'var(--color-blue-300)'
         : `url(#${gradientId})`;
-  if (!data.length) {
+  if (!evaluation.counts.total) {
     return (
       <div className="flex h-72 items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">
         No matching messages in the evaluation window.
       </div>
     );
   }
-  const received = data.filter((message) => message.latency !== null).length;
+  const received = evaluation.counts.passed + evaluation.counts.late;
   const tickTime = (value: number) =>
     new Date(value).toLocaleString([], {
       ...(from && to && Date.parse(to) - Date.parse(from) >= 86_400_000
@@ -112,7 +114,7 @@ export function PolicyLatencyChart({
             <dd className="mt-1 text-2xl font-semibold tracking-tight tabular-nums">
               {received.toLocaleString()}{' '}
               <span className="text-sm font-normal text-muted-foreground">
-                / {data.length.toLocaleString()}
+                / {evaluation.counts.total.toLocaleString()}
               </span>
             </dd>
           </div>

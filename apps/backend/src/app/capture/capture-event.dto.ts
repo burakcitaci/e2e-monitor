@@ -9,8 +9,9 @@ import {
   MinLength,
   ValidateIf,
 } from 'class-validator';
+import type { CaptureEvent } from './capture-state';
 
-export class CaptureEventDto {
+export class CaptureEventDto implements CaptureEvent {
   @IsOptional()
   @IsIn(['azure', 'aws'])
   provider?: 'azure' | 'aws';

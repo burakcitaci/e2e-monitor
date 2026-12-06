@@ -1,11 +1,11 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, otherMonitorApi } from './monitor-api.fixture';
 import { installChatHistory } from './chat-history.mock';
 
 test('saves chats across reloads, restores the mode and resumes selected history without old send buttons', async ({
   page,
 }) => {
   let plans = 0;
-  await page.route('**/api/v1/**', async (route) => {
+  await page.route(otherMonitorApi, async (route) => {
     const path = new URL(route.request().url()).pathname;
     let data: unknown = [];
     if (path.endsWith('/messaging-chat/status'))
@@ -75,7 +75,7 @@ test('retries a failed history save without repeating the AI request', async ({
   page,
 }) => {
   let plans = 0;
-  await page.route('**/api/v1/**', async (route) => {
+  await page.route(otherMonitorApi, async (route) => {
     const path = new URL(route.request().url()).pathname;
     let data: unknown = [];
     if (path.endsWith('/messaging-chat/status'))
@@ -102,7 +102,7 @@ test('retries a failed history save without repeating the AI request', async ({
 test('lists saved history in pages and lets the user select an older chat', async ({
   page,
 }) => {
-  await page.route('**/api/v1/**', (route) =>
+  await page.route(otherMonitorApi, (route) =>
     route.fulfill({
       json: {
         success: true,

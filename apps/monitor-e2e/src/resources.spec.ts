@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, otherMonitorApi } from './monitor-api.fixture';
 
 test('creating a broker topic sends no client ID after editing the form', async ({
   page,
@@ -26,7 +26,7 @@ test('creating a broker topic sends no client ID after editing the form', async 
     }
   });
   await page.goto('/messaging-resources');
-  await page.getByRole('button', { name: 'Create', exact: true }).click();
+  await page.getByRole('button', { name: 'Add resource', exact: true }).click();
   const sheet = page.getByRole('dialog');
   await sheet.getByLabel('Name', { exact: true }).fill('new-topic');
   await sheet.getByRole('combobox').nth(1).click();
@@ -42,10 +42,22 @@ test('shows saved destination metadata without querying brokers', async ({
   page,
 }) => {
   const brokerRequests: string[] = [];
-  await page.route('**/api/v1/**', async (route) => {
+  await page.route(otherMonitorApi, async (route) => {
     const path = new URL(route.request().url()).pathname;
-    if (path.includes('/aws-sqs/') || path.includes('/service-bus/'))
+    if (path.endsWith('/verification')) {
       brokerRequests.push(path);
+      expect(route.request().method()).toBe('GET');
+      return route.fulfill({
+        json: {
+          success: true,
+          data: {
+            status: 'verified',
+            checkedAt: '2026-11-19T09:00:00Z',
+            missingSubscriptions: [],
+          },
+        },
+      });
+    }
     await route.fulfill({
       json: {
         success: true,
@@ -68,11 +80,14 @@ test('shows saved destination metadata without querying brokers', async ({
     page.getByRole('cell', { name: 'orders', exact: true }),
   ).toHaveCount(1);
   await expect(
-    page.getByText('persist their records in MongoDB.', {
+    page.getByText('Saved broker resources and their catalog status.', {
       exact: false,
     }),
   ).toBeVisible();
   expect(brokerRequests).toEqual([]);
+  await page.getByRole('button', { name: 'Verify orders in broker' }).click();
+  await expect(page.getByText(/Found in broker/)).toBeVisible();
+  expect(brokerRequests).toHaveLength(1);
 });
 
 test('Azure topic provisioning includes subscriptions and preserves the form after broker failure', async ({
@@ -101,7 +116,7 @@ test('Azure topic provisioning includes subscriptions and preserves the form aft
     });
   });
   await page.goto('/messaging-resources');
-  await page.getByRole('button', { name: 'Create', exact: true }).click();
+  await page.getByRole('button', { name: 'Add resource', exact: true }).click();
   const sheet = page.getByRole('dialog');
   await sheet.getByLabel('Name', { exact: true }).fill('payment-events');
   await sheet.getByRole('combobox').first().click();
@@ -126,7 +141,7 @@ test('Azure topic provisioning includes subscriptions and preserves the form aft
 test('collector has no send or settlement controls and redirects retired broker dashboards', async ({
   page,
 }) => {
-  await page.route('**/api/v1/**', (route) =>
+  await page.route(otherMonitorApi, (route) =>
     route.fulfill({ json: { success: true, data: [] } }),
   );
   for (const path of ['/sqs', '/azure-service-bus']) {

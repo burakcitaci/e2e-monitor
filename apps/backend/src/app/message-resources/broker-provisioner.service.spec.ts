@@ -1,7 +1,15 @@
 import { ConfigService } from '@nestjs/config';
 import { ServiceBusAdministrationClient } from '@azure/service-bus';
-import { SQSClient, CreateQueueCommand } from '@aws-sdk/client-sqs';
-import { SNSClient, CreateTopicCommand } from '@aws-sdk/client-sns';
+import {
+  SQSClient,
+  CreateQueueCommand,
+  GetQueueUrlCommand,
+} from '@aws-sdk/client-sqs';
+import {
+  SNSClient,
+  CreateTopicCommand,
+  ListTopicsCommand,
+} from '@aws-sdk/client-sns';
 import { BrokerProvisionerService } from './broker-provisioner.service';
 import { Provider, ResourceType } from './message-resources.schema';
 
@@ -124,5 +132,66 @@ describe('broker provisioning', () => {
         subscriptions: ['sub'],
       }),
     ).rejects.toThrow('only be specified for Azure topics');
+  });
+
+  it('verifies Azure subscriptions using only existence checks', async () => {
+    jest
+      .spyOn(ServiceBusAdministrationClient.prototype, 'topicExists')
+      .mockResolvedValue(true);
+    jest
+      .spyOn(ServiceBusAdministrationClient.prototype, 'subscriptionExists')
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false);
+    const create = jest.spyOn(
+      ServiceBusAdministrationClient.prototype,
+      'createSubscription',
+    );
+    await expect(
+      service.verify({
+        name: 'events',
+        provider: Provider.AZURE,
+        type: ResourceType.TOPIC,
+        subscriptions: ['present', 'missing'],
+      }),
+    ).resolves.toEqual({
+      status: 'missing',
+      missingSubscriptions: ['missing'],
+    });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('distinguishes missing queues from unavailable AWS and verifies paginated topics', async () => {
+    const queues = jest
+      .spyOn(SQSClient.prototype, 'send')
+      .mockRejectedValueOnce(
+        Object.assign(new Error(), { name: 'QueueDoesNotExist' }),
+      )
+      .mockRejectedValueOnce(new Error('Network failure'));
+    const queue = {
+      name: 'orders',
+      provider: Provider.AWS,
+      type: ResourceType.QUEUE,
+    };
+    await expect(service.verify(queue)).resolves.toMatchObject({
+      status: 'missing',
+    });
+    await expect(service.verify(queue)).resolves.toMatchObject({
+      status: 'unavailable',
+    });
+    expect(queues.mock.calls[0]?.[0]).toBeInstanceOf(GetQueueUrlCommand);
+    const topics = jest
+      .spyOn(SNSClient.prototype, 'send')
+      .mockResolvedValueOnce({ Topics: [], NextToken: 'next' } as never)
+      .mockResolvedValueOnce({
+        Topics: [{ TopicArn: 'arn:aws:sns:us-east-1:000:events' }],
+      } as never);
+    await expect(
+      service.verify({
+        name: 'events',
+        provider: Provider.AWS,
+        type: ResourceType.TOPIC,
+      }),
+    ).resolves.toMatchObject({ status: 'verified' });
+    expect(topics.mock.calls[1]?.[0]).toBeInstanceOf(ListTopicsCommand);
   });
 });

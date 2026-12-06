@@ -28,7 +28,7 @@ export default defineConfig(() => ({
   },
   optimizeDeps: {
     exclude: ['ssh2', 'cpu-features'],
-    include: ['@tabler/icons-react'],
+    include: ['@tabler/icons-react', '@e2e-monitor/entities'],
   },
   test: {
     globals: true,

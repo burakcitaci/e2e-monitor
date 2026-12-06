@@ -4,6 +4,7 @@ import { MessagingResource } from '../lib/entities';
 import { ColumnDef } from '@tanstack/react-table';
 import { DataTableColumnHeader } from '../../../components/data-table/DataTableColumnHeader';
 import { Badge } from '../../../components/ui/badge';
+import { BrokerVerification } from './BrokerVerification';
 
 export const createColumns = (): ColumnDef<MessagingResource>[] => {
   return [
@@ -58,7 +59,7 @@ export const createColumns = (): ColumnDef<MessagingResource>[] => {
     },
     {
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Status" />
+        <DataTableColumnHeader column={column} title="Catalog status" />
       ),
       accessorKey: 'status',
       enableColumnFilter: true,
@@ -66,7 +67,7 @@ export const createColumns = (): ColumnDef<MessagingResource>[] => {
         value.includes(row.original.status),
       meta: {
         variant: 'multiSelect',
-        label: 'Status',
+        label: 'Catalog status',
         options: [
           { label: 'Active', value: 'active' },
           { label: 'Inactive', value: 'inactive' },
@@ -79,10 +80,21 @@ export const createColumns = (): ColumnDef<MessagingResource>[] => {
           >
             {row.original.status}
           </Badge>
-          <Badge variant={row.original.brokerAddress ? 'success' : 'warning'}>
-            {row.original.brokerAddress ? 'Synced' : 'Unknown'}
-          </Badge>
         </div>
+      ),
+    },
+    {
+      id: 'verification',
+      header: 'Broker verification',
+      cell: ({ row: { original: resource } }) => (
+        <BrokerVerification
+          id={resource.id}
+          name={resource.name}
+          revision={JSON.stringify([
+            resource.brokerAddress,
+            resource.subscriptions,
+          ])}
+        />
       ),
     },
   ];

@@ -7,6 +7,7 @@ import {
 import { Request } from 'express';
 import { Observable, tap } from 'rxjs';
 import { AppLogger } from '../logging/logger.service';
+import { httpLogLabel } from './http-log-label';
 
 @Injectable()
 export class LoggingInterceptor implements NestInterceptor {
@@ -16,19 +17,12 @@ export class LoggingInterceptor implements NestInterceptor {
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const request = context.switchToHttp().getRequest<Request>();
-    const { method, url } = request ?? { method: 'N/A', url: 'N/A' };
     const startedAt = Date.now();
 
     return next.handle().pipe(
-      tap({
-        next: () => {
-          const duration = Date.now() - startedAt;
-          this.logger.log(`${method} ${url} ${duration}ms`);
-        },
-        error: (err) => {
-          const duration = Date.now() - startedAt;
-          this.logger.error(`${method} ${url} failed after ${duration}ms`, err);
-        },
+      tap(() => {
+        const duration = Date.now() - startedAt;
+        this.logger.log(`${httpLogLabel(request)} ${duration}ms`);
       }),
     );
   }

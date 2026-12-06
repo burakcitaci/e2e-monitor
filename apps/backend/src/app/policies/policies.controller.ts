@@ -14,6 +14,7 @@ import {
   PolicyHistoryQueryDto,
 } from './policy.dto';
 import { PoliciesService } from './policies.service';
+import { AdministratorOnly } from '../common/http/monitor-access';
 
 @Controller('policies')
 export class PoliciesController {
@@ -21,16 +22,19 @@ export class PoliciesController {
   @Get() async list() {
     return { success: true, data: await this.service.list() };
   }
-  @Post() async create(@Body() dto: CreatePolicyDto) {
+  @Post() @AdministratorOnly() async create(@Body() dto: CreatePolicyDto) {
     return { success: true, data: await this.service.create(dto) };
   }
-  @Patch(':id') async update(
+  @Post('preview') async preview(@Body() dto: CreatePolicyDto) {
+    return { success: true, data: await this.service.preview(dto) };
+  }
+  @Patch(':id') @AdministratorOnly() async update(
     @Param('id') id: string,
     @Body() dto: UpdatePolicyDto,
   ) {
     return { success: true, data: await this.service.update(id, dto) };
   }
-  @Delete(':id') async remove(@Param('id') id: string) {
+  @Delete(':id') @AdministratorOnly() async remove(@Param('id') id: string) {
     return { success: true, data: await this.service.remove(id) };
   }
   @Get(':id') async detail(
@@ -39,10 +43,12 @@ export class PoliciesController {
   ) {
     return {
       success: true,
-      data: await this.service.detail(id, query.minutes),
+      data: await this.service.detail(id, query),
     };
   }
-  @Get(':id/evaluate') async evaluate(@Param('id') id: string) {
+  @Post(':id/evaluate') @AdministratorOnly() async evaluate(
+    @Param('id') id: string,
+  ) {
     return { success: true, data: await this.service.evaluate(id) };
   }
 }

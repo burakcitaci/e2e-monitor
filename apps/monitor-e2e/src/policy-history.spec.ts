@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './monitor-api.fixture';
 
 test('time range reloads the policy chart and evidence from the same analysis', async ({
   page,

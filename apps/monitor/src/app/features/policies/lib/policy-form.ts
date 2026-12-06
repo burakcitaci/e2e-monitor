@@ -33,8 +33,13 @@ export function policyFromForm(
   form: PolicyForm,
 ): Omit<Policy, '_id' | 'effectiveFrom' | 'latestEvaluation'> {
   return {
-    ...form,
+    name: form.name.trim(),
+    provider: form.provider,
     namespace: form.namespace.trim(),
+    sourceService: form.sourceService.trim(),
+    destinationService: form.destinationService.trim(),
+    destination: form.destination.trim(),
+    subscription: form.subscription.trim(),
     thresholdSeconds: Number(form.thresholdSeconds),
     requiredSuccessPercentage: Number(form.requiredSuccessPercentage),
     evaluationWindowMinutes: Number(form.evaluationWindowMinutes),

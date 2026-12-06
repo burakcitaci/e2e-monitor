@@ -186,7 +186,8 @@ completion is reported only after successful broker settlement. Repeated and
 out-of-order reports cannot downgrade an already completed delivery. Subscribers
 and namespaces are kept separate.
 
-Reporting is best effort with a three-second timeout and no retry/batching/outbox.
+Reporting is best effort with up to two retries for transient failures within a
+three-second budget. There is no batching or durable outbox.
 A `[capture warning]` means that report may be missing from MongoDB, even if the
 business operation succeeded. There is no transaction between broker and collector.
 Bodies are included in the send report (maximum 100,000 characters); use synthetic

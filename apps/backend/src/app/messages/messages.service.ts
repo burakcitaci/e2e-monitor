@@ -7,6 +7,11 @@ import {
   TrackingMessageDocument,
 } from './message.schema';
 import { AppLogger } from '../common/logging/logger.service';
+import { MessageSummaryQuery } from './dto/message-summary.dto';
+import {
+  messageSummaryPipeline,
+  type MessageSummaryResult,
+} from './message-summary';
 
 type NewTrackingMessage = Pick<
   TrackingMessage,
@@ -31,6 +36,19 @@ export class MessageService {
 
   async findTrackingMessages(): Promise<TrackingMessage[]> {
     return this.messageModel.find().sort({ sentAt: -1 }).lean().exec();
+  }
+
+  async publicationSummaries(query: MessageSummaryQuery) {
+    const [result] = await this.messageModel
+      .aggregate<MessageSummaryResult>(messageSummaryPipeline(query))
+      .allowDiskUse(true)
+      .exec();
+    const counts = { sqs: 0, sns: 0, 'azure-service-bus': 0, total: 0 };
+    for (const { _id, count } of result?.counts ?? []) {
+      counts[_id] = count;
+      counts.total += count;
+    }
+    return { items: result?.items ?? [], counts };
   }
 
   async findTrackingMessagesByEmulator(

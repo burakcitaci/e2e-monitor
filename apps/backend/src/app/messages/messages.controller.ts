@@ -8,6 +8,7 @@ import {
   Param,
   Post,
   Put,
+  Query,
 } from '@nestjs/common';
 import { MessageService } from './messages.service';
 import { EmulatorType, emulatorTypes } from './message.schema';
@@ -18,6 +19,8 @@ import {
   CreateTrackingMessageDto,
   UpdateTrackingMessageDto,
 } from './dto/tracking-message.dto';
+import { MessageSummaryQuery } from './dto/message-summary.dto';
+import { AdministratorOnly } from '../common/http/monitor-access';
 
 @Controller('tracked-messages')
 export class MessagesController {
@@ -71,6 +74,14 @@ export class MessagesController {
     };
   }
 
+  @Get('tracking/summary')
+  async getPublicationSummaries(@Query() query: MessageSummaryQuery) {
+    return {
+      success: true,
+      data: await this.messagesService.publicationSummaries(query),
+    };
+  }
+
   @Get('tracking/:id')
   async getTrackingMessage(@Param('id') id: string) {
     const result = /^[a-f0-9]{64}$/.test(id)
@@ -87,6 +98,7 @@ export class MessagesController {
   }
 
   @Post('tracking')
+  @AdministratorOnly()
   async createTrackingMessage(@Body() message: CreateTrackingMessageDto) {
     const result = await this.messagesService.createTracking({
       ...message,
@@ -100,6 +112,7 @@ export class MessagesController {
   }
 
   @Put('tracking/:id')
+  @AdministratorOnly()
   async updateTrackingMessage(
     @Param('id') id: string,
     @Body() message: UpdateTrackingMessageDto,
@@ -116,6 +129,7 @@ export class MessagesController {
   }
 
   @Delete('tracking/:id')
+  @AdministratorOnly()
   async deleteTrackingMessage(@Param('id') id: string) {
     if (!isValidObjectId(id))
       throw new BadRequestException('Invalid history ID');

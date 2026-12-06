@@ -10,15 +10,13 @@ import { Badge } from '../../../components/ui/badge';
 
 export function PolicyTable({
   policies,
-  onAdd,
   onOpen,
   onEdit,
   onDeleteRow,
 }: {
   policies: Policy[];
-  onAdd: () => void;
   onOpen: (id: string) => void;
-  onEdit: (policy: Policy) => void;
+  onEdit?: (policy: Policy) => void;
   onDeleteRow?: (policy: Policy) => Promise<unknown>;
 }) {
   const columns = React.useMemo<ColumnDef<Policy>[]>(
@@ -134,7 +132,7 @@ export function PolicyTable({
             { label: 'No data', value: 'no_data' },
             { label: 'Insufficient data', value: 'insufficient_data' },
             { label: 'Disabled', value: 'disabled' },
-            { label: 'Waiting for data', value: 'waiting' },
+            { label: 'Awaiting evaluation', value: 'waiting' },
           ],
         },
         cell: ({ row }) => {
@@ -145,8 +143,8 @@ export function PolicyTable({
               <PolicyStatusBadge status={result.status} />
               <p className="whitespace-nowrap text-xs text-muted-foreground">
                 {result.counts.passed} passed · {result.counts.late} late ·{' '}
-                {result.counts.missing} missing · {result.counts.pending}{' '}
-                pending
+                {result.counts.missing} without a receive report ·{' '}
+                {result.counts.pending} pending
               </p>
             </div>
           );
@@ -161,7 +159,7 @@ export function PolicyTable({
       data={policies}
       searchKey="name"
       searchPlaceholder="Search policies..."
-      onAdd={onAdd}
+      emptyMessage="No policies match these filters."
       onRowClick={(policy) => onOpen(policy._id)}
       onDeleteRow={onDeleteRow}
       onEditRow={onEdit}

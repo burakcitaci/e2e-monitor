@@ -69,3 +69,4 @@ TrackingMessageSchema.index(
   { emulatorType: 1, messageId: 1 },
   { unique: true },
 );
+TrackingMessageSchema.index({ sentAt: -1 });

@@ -78,6 +78,54 @@ export const trackingMessageSchema = z.preprocess(
 
 export type TrackingMessage = z.infer<typeof trackingMessageSchema>;
 
+const messageSummarySchema = z.object({
+  _id: z.string(),
+  messageId: z.string().nullish(),
+  captureId: z.string().optional(),
+  namespace: z.string().optional(),
+  queue: z.string().nullish(),
+  sentBy: z.string().nullish(),
+  receivedBy: z.string().nullish(),
+  sentAt: z.string().nullish(),
+  trackingSource: z.enum(['capture', 'legacy']),
+  emulatorType: z.enum(['sqs', 'sns', 'azure-service-bus']),
+  status: z.string(),
+  subscriberCount: z.number().optional(),
+  completedCount: z.number().optional(),
+});
+
+export const messageSummariesSchema = z.object({
+  items: z.array(messageSummarySchema),
+  counts: z.object({
+    sqs: z.number(),
+    sns: z.number(),
+    'azure-service-bus': z.number(),
+    total: z.number(),
+  }),
+});
+export type MessageSummary = z.infer<typeof messageSummarySchema>;
+
+export const monitorSessionSchema = z.object({
+  shared: z.boolean(),
+  role: z.enum(['operator', 'admin']).nullable(),
+});
+export const brokerVerificationSchema = z.object({
+  status: z.enum(['verified', 'missing', 'unavailable']),
+  missingSubscriptions: z.array(z.string()),
+  checkedAt: z.string(),
+});
+
+const policyEvidenceItemsSchema = z.array(
+  z.object({
+    messageId: z.string(),
+    detailId: z.string(),
+    sentAt: z.string(),
+    receivedAt: z.string().optional(),
+    latencySeconds: z.number().nullable(),
+    outcome: z.enum(['pending', 'passed', 'late', 'missing']),
+  }),
+);
+
 export const policyEvaluationSchema = z.object({
   policyId: z.string(),
   status: z.enum(['disabled', 'no_data', 'insufficient_data', 'pass', 'fail']),
@@ -94,16 +142,36 @@ export const policyEvaluationSchema = z.object({
   thresholdSeconds: z.number(),
   requiredSuccessPercentage: z.number(),
   evaluatedAt: z.string(),
-  messages: z.array(
-    z.object({
-      messageId: z.string(),
-      detailId: z.string(),
-      sentAt: z.string(),
-      receivedAt: z.string().optional(),
-      latencySeconds: z.number().nullable(),
-      outcome: z.enum(['pending', 'passed', 'late', 'missing']),
-    }),
-  ),
+  messages: policyEvidenceItemsSchema.default([]),
+  freshness: z
+    .object({
+      lastSentAt: z.string().nullable(),
+      lastReceivedAt: z.string().nullable(),
+    })
+    .optional(),
+  evidence: z
+    .object({
+      items: policyEvidenceItemsSchema,
+      total: z.number(),
+      size: z.number(),
+    })
+    .optional(),
+  buckets: z
+    .object({
+      label: z.string(),
+      minutes: z.number(),
+      points: z.array(
+        z.object({
+          timestamp: z.number(),
+          end: z.number(),
+          total: z.number(),
+          received: z.number(),
+          latency: z.number().nullable(),
+          maximum: z.number().nullable(),
+        }),
+      ),
+    })
+    .optional(),
 });
 export type PolicyEvaluation = z.infer<typeof policyEvaluationSchema>;
 export const policySchema = z.object({
@@ -122,6 +190,7 @@ export const policySchema = z.object({
   enabled: z.boolean(),
   effectiveFrom: z.coerce.date(),
   latestEvaluation: policyEvaluationSchema.optional(),
+  evaluationStatus: z.literal('pending').optional(),
 });
 export const policiesResponseSchema = apiResponseSchema(z.array(policySchema));
 export const policyResponseSchema = apiResponseSchema(policySchema);

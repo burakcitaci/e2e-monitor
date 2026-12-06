@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { AppLogger } from '../logging/logger.service';
+import { httpLogLabel } from './http-log-label';
 
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
@@ -22,11 +23,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const status = this.getStatus(exception);
     const message = this.getMessage(exception);
 
-    if (exception instanceof Error) {
-      this.logger.error(message, exception);
-    } else {
-      this.logger.error(message);
-    }
+    this.logger.error(`${httpLogLabel(request)} returned ${status}`);
 
     response.status(status).json({
       statusCode: status,

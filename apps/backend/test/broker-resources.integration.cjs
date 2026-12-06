@@ -160,8 +160,88 @@ async function verifyMessaging(
     record.state.deliveries[0].receivedAt &&
       record.state.deliveries[0].completedAt,
   );
+  const response = await fetch(
+    `${base}/tracked-messages/tracking/summary?${new URLSearchParams({ id: captureId, range: 'hour', status: 'completed' })}`,
+  );
+  assert.equal(response.status, 200);
+  const { data: summary } = await response.json();
+  assert.equal(summary.counts.total, 1);
+  assert.equal(summary.items.length, 1);
+  assert.equal(summary.items[0]._id, record._id);
+  assert.equal(summary.items[0].subscriberCount, 1);
+  assert.equal(summary.items[0].completedCount, 1);
+  assert.equal('body' in summary.items[0], false);
   console.log(
     `PASS C# ${resource.provider} ${resource.type}${queueUrl ? ' URL' : ''}: send + receive + complete + MongoDB capture`,
+  );
+}
+
+async function waitForHealth(url, label, checkProcess) {
+  for (let attempt = 0; attempt < 60; attempt++) {
+    checkProcess?.();
+    try {
+      if ((await fetch(url, { signal: AbortSignal.timeout(1000) })).ok) return;
+    } catch {
+      // The service may not have bound its port yet.
+    }
+    await new Promise((done) => setTimeout(done, 500));
+  }
+  throw new Error(`${label} did not become ready at ${url}`);
+}
+
+async function assertPolicyWrites(base, db) {
+  const legacy = {
+    name: 'Legacy policy',
+    provider: 'azure',
+    sourceService: 'a|b',
+    destinationService: 'c',
+    destination: 'policy-test-topic',
+    subscription: 'policy-test-subscription',
+    thresholdSeconds: 1,
+    enabled: false,
+  };
+  const policies = db.collection('Policies');
+  const { insertedId } = await policies.insertOne({ ...legacy });
+  const write = (method, body, id) =>
+    fetch(`${base}/policies${id ? `/${id}` : ''}`, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(10000),
+    });
+  const duplicate = await write('POST', { ...legacy, sourceService: 'A|B' });
+  assert.equal(duplicate.status, 409);
+  const disambiguated = await write('POST', {
+    ...legacy,
+    sourceService: 'a',
+    destinationService: 'b|c',
+  });
+  assert.equal(disambiguated.status, 201);
+
+  const concurrent = await Promise.all([
+    write('PATCH', { thresholdSeconds: 2 }, insertedId),
+    write('PATCH', { destination: 'new-policy-topic' }, insertedId),
+  ]);
+  assert.deepEqual(
+    concurrent.map((response) => response.status),
+    [200, 200],
+  );
+  const saved = await policies.findOne({ _id: insertedId });
+  assert.equal(saved.thresholdSeconds, 2);
+  assert.equal(saved.destination, 'new-policy-topic');
+  assert.match(saved.identity, /^v2:/);
+  assert.equal(
+    (
+      await write('POST', {
+        ...legacy,
+        thresholdSeconds: 2,
+        destination: saved.destination,
+      })
+    ).status,
+    409,
+  );
+  console.log(
+    'PASS policy identity: legacy records and concurrent partial writes',
   );
 }
 
@@ -186,6 +266,10 @@ async function main() {
   let db;
   let server;
   try {
+    await waitForHealth(
+      'http://127.0.0.1:5300/health',
+      'Azure Service Bus emulator',
+    );
     // Do not send requests to, or stop, an unrelated process already using the port.
     const net = require('node:net');
     await new Promise((resolvePort, reject) => {
@@ -208,33 +292,18 @@ async function main() {
         AWS_ACCESS_KEY_ID: 'test',
         AWS_SECRET_ACCESS_KEY: 'test',
         CAPTURE_TOKEN: 'broker-smoke-token',
+        MONITOR_ACCESS_MODE: 'local',
         THROTTLE_LIMIT: '1000',
       },
     });
-    let ready = false;
-    for (let attempt = 0; attempt < 60; attempt++) {
+    await waitForHealth(`${base}/health/ready`, 'Isolated API', () => {
       if (server.exitCode !== null)
         throw new Error('Isolated API exited before readiness');
-      try {
-        if (
-          (
-            await fetch(`${base}/health/ready`, {
-              signal: AbortSignal.timeout(1000),
-            })
-          ).ok
-        ) {
-          ready = true;
-          break;
-        }
-      } catch {
-        /* wait for startup */
-      }
-      await new Promise((done) => setTimeout(done, 500));
-    }
-    assert(ready, 'Isolated API did not become ready');
+    });
     db = await mongoose
       .createConnection(uri, { dbName: database, authSource: 'admin' })
       .asPromise();
+    await assertPolicyWrites(base, db);
     for (const [provider, type] of [
       ['azure', 'queue'],
       ['azure', 'topic'],
@@ -278,6 +347,15 @@ async function main() {
         .collection('MessagingResources')
         .findOne({ id: saved.id });
       assert.equal(row.brokerAddress, saved.brokerAddress);
+      const verificationResponse = await fetch(
+        `${base}/message-resources/resources/${saved.id}/verification`,
+        { signal: AbortSignal.timeout(15000) },
+      );
+      assert.equal(verificationResponse.status, 200);
+      const { data: verification } = await verificationResponse.json();
+      assert.equal(verification.status, 'verified');
+      assert.deepEqual(verification.missingSubscriptions, []);
+      assert(Number.isFinite(Date.parse(verification.checkedAt)));
       if (provider === 'azure') {
         assert(
           await (type === 'queue'

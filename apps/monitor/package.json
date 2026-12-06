@@ -2,6 +2,11 @@
   "name": "@e2e-monitor/monitor",
   "version": "0.0.1",
   "private": true,
+  "nx": {
+    "tags": [
+      "scope:monitor"
+    ]
+  },
   "dependencies": {
     "@e2e-monitor/entities": "0.0.1",
     "@radix-ui/react-accordion": "^1.2.20",

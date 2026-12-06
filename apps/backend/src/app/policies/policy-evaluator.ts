@@ -22,8 +22,9 @@ export function evaluatePolicy(
   captures: { id: string; state: CaptureState }[],
   now = new Date(),
 ) {
+  const evaluatedAt = now.getTime();
   const windowStart = Math.max(
-    now.getTime() - policy.evaluationWindowMinutes * 60_000,
+    evaluatedAt - policy.evaluationWindowMinutes * 60_000,
     new Date(policy.effectiveFrom).getTime(),
   );
   const messages = captures.flatMap(({ id, state }) => {
@@ -32,14 +33,18 @@ export function evaluatePolicy(
       (policy.provider && (state.provider ?? 'azure') !== policy.provider) ||
       (policy.namespace && state.namespace !== policy.namespace) ||
       state.destination !== policy.destination ||
-      state.sent.service !== policy.sourceService ||
-      !Number.isFinite(Date.parse(state.sent.occurredAt)) ||
-      Date.parse(state.sent.occurredAt) < windowStart ||
-      Date.parse(state.sent.occurredAt) > now.getTime()
+      state.sent.service !== policy.sourceService
     ) {
       return [];
     }
     const sentAt = Date.parse(state.sent.occurredAt);
+    if (
+      !Number.isFinite(sentAt) ||
+      sentAt < windowStart ||
+      sentAt > evaluatedAt
+    ) {
+      return [];
+    }
     const deadline = sentAt + policy.thresholdSeconds * 1000;
     const delivery = state.deliveries.find(
       (item) =>
@@ -60,7 +65,7 @@ export function evaluatePolicy(
     if (receivedAt !== undefined) {
       outcome = receivedAt <= deadline ? 'passed' : 'late';
     } else {
-      outcome = now.getTime() <= deadline ? 'pending' : 'missing';
+      outcome = evaluatedAt <= deadline ? 'pending' : 'missing';
     }
     return [
       {
@@ -112,6 +117,25 @@ export function evaluatePolicy(
     },
     successPercentage,
     p95Seconds: p95Index >= 0 ? receivedLatencies[p95Index] : null,
+    freshness: messages.reduce<{
+      lastSentAt: string | null;
+      lastReceivedAt: string | null;
+    }>(
+      (latest, message) => ({
+        lastSentAt:
+          !latest.lastSentAt ||
+          Date.parse(message.sentAt) > Date.parse(latest.lastSentAt)
+            ? message.sentAt
+            : latest.lastSentAt,
+        lastReceivedAt:
+          message.receivedAt &&
+          (!latest.lastReceivedAt ||
+            Date.parse(message.receivedAt) > Date.parse(latest.lastReceivedAt))
+            ? message.receivedAt
+            : latest.lastReceivedAt,
+      }),
+      { lastSentAt: null, lastReceivedAt: null },
+    ),
     messages,
   };
 }

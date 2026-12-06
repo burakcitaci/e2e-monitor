@@ -1,4 +1,4 @@
-import { useParams } from 'react-router';
+import { useLocation, useParams } from 'react-router';
 import { useTrackingMessage } from '../../hooks/api/tracking-messages';
 import { ApiError } from '../../lib/api-client';
 import { Badge } from '../../components/ui/badge';
@@ -10,11 +10,25 @@ import { MessagePayload } from './components/MessagePayload';
 import { MessageInformation } from './components/MessageInformation';
 import { SubscriberDeliveries } from './components/SubscriberDeliveries';
 import { MessageTimeline } from './components/MessageTimeline';
+import { useMonitorAccess } from '../../lib/monitor-access';
 
 export default function MessageDetailPage() {
   const { id = '' } = useParams();
+  const location = useLocation();
+  const { canManage } = useMonitorAccess();
   const { data: message, isLoading, error, refetch } = useTrackingMessage(id);
-  const back = <BackLink to="/">Back to messages</BackLink>;
+  const from: unknown = location.state?.from;
+  const back = (
+    <BackLink
+      to={
+        typeof from === 'string' && (from === '/' || from.startsWith('/?'))
+          ? from
+          : '/'
+      }
+    >
+      Back to messages
+    </BackLink>
+  );
   if (isLoading)
     return (
       <DetailPage>
@@ -112,7 +126,26 @@ export default function MessageDetailPage() {
           synchronization; affected durations are unavailable.
         </p>
       )}
-      <SubscriberDeliveries deliveries={analysis.timings} />
+      <SubscriberDeliveries
+        deliveries={analysis.timings}
+        policyRoute={
+          canManage &&
+          message.trackingSource === 'capture' &&
+          message.sentAt &&
+          message.sentBy &&
+          message.queue
+            ? {
+                provider:
+                  message.emulatorType === 'azure-service-bus'
+                    ? 'azure'
+                    : 'aws',
+                namespace: message.namespace ?? '',
+                sourceService: message.sentBy,
+                destination: message.queue,
+              }
+            : undefined
+        }
+      />
       <div className="grid min-w-0 gap-6 lg:grid-cols-2">
         <MessagePayload body={message.body} />
         <MessageInformation

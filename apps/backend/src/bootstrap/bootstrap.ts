@@ -10,7 +10,7 @@ export async function bootstrap() {
   });
   const config = app.get(AppConfigService);
   configureApplication(app, config);
-  await app.listen(config.port);
+  await app.listen(config.port, config.listenHost);
 
   const logger = new Logger('Bootstrap');
   logger.log(

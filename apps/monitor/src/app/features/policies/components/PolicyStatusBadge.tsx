@@ -22,7 +22,7 @@ export function PolicyStatusBadge({
       : detail && status === 'fail'
         ? 'Failing'
         : labels[status]
-    : 'Waiting for data';
+    : 'Awaiting evaluation';
   return (
     <Badge
       variant={

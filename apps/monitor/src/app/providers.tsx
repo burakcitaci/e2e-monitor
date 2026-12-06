@@ -8,6 +8,7 @@ import { ThemeProvider } from 'next-themes';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { LoadingSpinner } from './components/ui/loading-spinner';
 import { Toaster } from './components/ui/sonner';
+import { MonitorAccess } from './components/layout/MonitorAccess';
 
 interface ProvidersProps {
   children: React.ReactNode;
@@ -52,7 +53,9 @@ export const Providers: React.FC<ProvidersProps> = ({ children }) => {
           enableSystem
           disableTransitionOnChange
         >
-          <Suspense fallback={<LoadingSpinner />}>{children}</Suspense>
+          <Suspense fallback={<LoadingSpinner />}>
+            <MonitorAccess>{children}</MonitorAccess>
+          </Suspense>
           <Toaster />
         </ThemeProvider>
         {isDev && (

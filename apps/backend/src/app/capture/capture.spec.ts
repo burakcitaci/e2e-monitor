@@ -6,6 +6,7 @@ import { ConfigService } from '@nestjs/config';
 import { CaptureEventDto } from './capture-event.dto';
 import {
   applyCaptureEvent,
+  CaptureConflictError,
   captureTrackingRows,
   CaptureState,
 } from './capture-state';
@@ -41,6 +42,66 @@ const completed: CaptureEventDto = {
 };
 
 describe('Application capture', () => {
+  it('returns at most 200 distinct observed policy routes in encounter order', async () => {
+    const state = applyCaptureEvent(
+      applyCaptureEvent(undefined, sent),
+      received,
+    );
+    const items = [
+      { state: applyCaptureEvent(undefined, received) },
+      { state },
+      { state },
+      ...Array.from({ length: 205 }, (_, index) => ({
+        state: { ...state, destination: `destination-${index}` },
+      })),
+    ];
+    const read = jest.fn();
+    const close = jest.fn();
+    async function* cursor() {
+      try {
+        for (const item of items) {
+          read();
+          yield item;
+        }
+      } finally {
+        close();
+      }
+    }
+    const find = jest.fn(cursor);
+    const service = new CaptureService({ collection: { find } } as never);
+
+    const routes = await service.observedPolicyRoutes();
+
+    expect(routes).toHaveLength(200);
+    expect(routes[0]).toEqual({
+      namespace: sent.namespace,
+      sourceService: sent.service,
+      destination: sent.destination,
+      subscription: received.subscription,
+      destinationService: received.service,
+    });
+    expect(routes[1]?.destination).toBe('destination-0');
+    expect(routes[199]?.destination).toBe('destination-198');
+    expect(read).toHaveBeenCalledTimes(202);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(find).toHaveBeenCalledWith(
+      {
+        'state.sent': { $exists: true },
+        'state.deliveries.0': { $exists: true },
+      },
+      {
+        projection: {
+          _id: 0,
+          'state.namespace': 1,
+          'state.destination': 1,
+          'state.sent.service': 1,
+          'state.deliveries.subscription': 1,
+          'state.deliveries.service': 1,
+        },
+      },
+    );
+  });
+
   it('correlates SQS lifecycle reports and renders a queue instead of an Azure subscription path', async () => {
     let state: CaptureState | undefined;
     for (const report of [completed, sent, received]) {
@@ -207,5 +268,26 @@ describe('Application capture', () => {
     await expect(
       controller.ingest('Bearer test-secret', sent),
     ).resolves.toMatchObject({ success: true });
+  });
+
+  it('maps a capture conflict to the existing HTTP status and message', async () => {
+    const ingest = jest
+      .fn<CaptureService['ingest']>()
+      .mockRejectedValue(
+        new CaptureConflictError(
+          'Capture ID already belongs to another broker message',
+        ),
+      );
+    const controller = new CaptureController(
+      { ingest } as unknown as CaptureService,
+      new ConfigService(),
+    );
+
+    await expect(
+      controller.ingest('Bearer local-capture-token', sent),
+    ).rejects.toMatchObject({
+      status: 409,
+      message: 'Capture ID already belongs to another broker message',
+    });
   });
 });

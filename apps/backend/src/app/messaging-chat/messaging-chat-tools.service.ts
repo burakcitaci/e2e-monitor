@@ -152,28 +152,11 @@ export class MessagingChatToolsService {
                     'Invalid draft. Use a known destination and nonempty body; supply only provider, destinationType, destination and body.',
                 };
           } else if (call.name === 'list_policy_routes') {
-            const valid = emptyArgs.safeParse(call.args ?? {}).success;
-            const captures =
-              valid && this.capture ? await this.capture.allStates() : [];
-            const routes = captures.flatMap(({ state }) => {
-              const sent = state.sent;
-              return sent
-                ? state.deliveries.map((delivery) => ({
-                    namespace: state.namespace,
-                    sourceService: sent.service,
-                    destination: state.destination,
-                    subscription: delivery.subscription,
-                    destinationService: delivery.service,
-                  }))
-                : [];
-            });
-            response = valid
+            response = emptyArgs.safeParse(call.args ?? {}).success
               ? {
-                  routes: [
-                    ...new Map(
-                      routes.map((route) => [JSON.stringify(route), route]),
-                    ).values(),
-                  ].slice(0, 200),
+                  routes: this.capture
+                    ? await this.capture.observedPolicyRoutes()
+                    : [],
                 }
               : { error: 'list_policy_routes accepts no arguments.' };
           } else if (call.name === 'prepare_policy') {

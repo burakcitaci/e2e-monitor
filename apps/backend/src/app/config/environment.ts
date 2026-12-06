@@ -5,6 +5,33 @@ export const environmentSchema = Joi.object({
     .valid('development', 'production', 'test')
     .default('development'),
   PORT: Joi.number().default(3000),
+  MONITOR_ACCESS_MODE: Joi.string().valid('local', 'shared').default('local'),
+  MONITOR_ADMIN_TOKEN: Joi.when('MONITOR_ACCESS_MODE', {
+    is: 'shared',
+    then: Joi.string().token().min(32).required(),
+    otherwise: Joi.string().allow(''),
+  }),
+  MONITOR_OPERATOR_TOKEN: Joi.when('MONITOR_ACCESS_MODE', {
+    is: 'shared',
+    then: Joi.string()
+      .token()
+      .min(32)
+      .invalid(Joi.ref('MONITOR_ADMIN_TOKEN'))
+      .required(),
+    otherwise: Joi.string().allow(''),
+  }),
+  CAPTURE_TOKEN: Joi.when('MONITOR_ACCESS_MODE', {
+    is: 'shared',
+    then: Joi.string()
+      .token()
+      .min(32)
+      .invalid(
+        Joi.ref('MONITOR_ADMIN_TOKEN'),
+        Joi.ref('MONITOR_OPERATOR_TOKEN'),
+      )
+      .required(),
+    otherwise: Joi.string().allow(''),
+  }),
   GEMINI_API_KEY: Joi.string().allow('').default(''),
   GEMINI_MODEL: Joi.string().default('gemini-3.5-flash-lite'),
   CORS_ORIGIN: Joi.string().default('http://localhost:4200'),

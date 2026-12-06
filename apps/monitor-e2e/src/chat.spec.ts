@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, otherMonitorApi } from './monitor-api.fixture';
 import { installChatHistory } from './chat-history.mock';
 
 for (const mode of ['structured', 'tools'] as const) {
@@ -14,7 +14,7 @@ for (const mode of ['structured', 'tools'] as const) {
         await page.setViewportSize({ width: 390, height: 844 });
       let plans = 0;
       let sends = 0;
-      await page.route('**/api/v1/**', async (route) => {
+      await page.route(otherMonitorApi, async (route) => {
         const path = new URL(route.request().url()).pathname;
         let data: unknown = [];
         if (path.endsWith('/messaging-chat/status'))
@@ -71,7 +71,7 @@ for (const mode of ['structured', 'tools'] as const) {
           exact: true,
         }),
       ).toHaveAttribute('aria-pressed', 'true');
-      await expect(page).toHaveURL('http://localhost:4200/');
+      await expect(page).toHaveURL((url) => url.pathname === '/');
       await page
         .getByLabel('Your message')
         .fill(
@@ -107,7 +107,7 @@ for (const mode of ['structured', 'tools'] as const) {
 test('chat shows configuration guidance without pretending to call an LLM', async ({
   page,
 }) => {
-  await page.route('**/api/v1/**', (route) =>
+  await page.route(otherMonitorApi, (route) =>
     route.fulfill({
       json: {
         success: true,
@@ -130,7 +130,7 @@ test('switching chat mode clears the old draft and keeps only the selected mode 
 }) => {
   let structuredCalls = 0;
   let toolCalls = 0;
-  await page.route('**/api/v1/**', async (route) => {
+  await page.route(otherMonitorApi, async (route) => {
     const path = new URL(route.request().url()).pathname;
     let data: unknown = [];
     if (path.endsWith('/messaging-chat/status'))

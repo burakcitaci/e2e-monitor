@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './monitor-api.fixture';
 
 test('policy list preserves failed drafts, refreshes after creation, and opens details with the parent navigation active', async ({
   page,

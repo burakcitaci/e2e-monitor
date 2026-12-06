@@ -24,27 +24,12 @@ export class MessagingChatService {
       (message) =>
         message.role === 'user' && /\bpolic(?:y|ies)\b/i.test(message.content),
     );
-    const captures =
-      policyIntent && this.capture ? await this.capture.allStates() : [];
-    const policyRoutes = captures.flatMap(({ state }) => {
-      const sent = state.sent;
-      return sent
-        ? state.deliveries.map((delivery) => ({
-            namespace: state.namespace,
-            sourceService: sent.service,
-            destination: state.destination,
-            subscription: delivery.subscription,
-            destinationService: delivery.service,
-          }))
+    const observedRoutes =
+      policyIntent && this.capture
+        ? await this.capture.observedPolicyRoutes()
         : [];
-    });
-    const uniquePolicyRoutes = [
-      ...new Map(
-        policyRoutes.map((route) => [JSON.stringify(route), route]),
-      ).values(),
-    ].slice(0, 200);
     const planningInstruction = policyIntent
-      ? `POLICY CREATION conversation context is available, but does not lock the current intent. When the user requests a policy draft, set draft=null. Never ask for a provider, destination type, message body or payload for a policy. Prepare policyDraft only from the requested publisher, destination, subscription, subscriber and deadline. If the user asks how to test that policy, also prepare a message draft containing the exact test payload when its route and body are known. Resolve omitted namespace only from an exact observed route match; otherwise ask for missing policy fields. Default requiredSuccessPercentage=95, evaluationWindowMinutes=30 and minimumSampleCount=1 when omitted; do not invent a delivery deadline. Do not save the policy. Observed captured routes: ${JSON.stringify(uniquePolicyRoutes)}`
+      ? `POLICY CREATION conversation context is available, but does not lock the current intent. When the user requests a policy draft, set draft=null. Never ask for a provider, destination type, message body or payload for a policy. Prepare policyDraft only from the requested publisher, destination, subscription, subscriber and deadline. If the user asks how to test that policy, also prepare a message draft containing the exact test payload when its route and body are known. Resolve omitted namespace only from an exact observed route match; otherwise ask for missing policy fields. Default requiredSuccessPercentage=95, evaluationWindowMinutes=30 and minimumSampleCount=1 when omitted; do not invent a delivery deadline. Do not save the policy. Observed captured routes: ${JSON.stringify(observedRoutes)}`
       : `For message draft requests, ask for missing provider, destination or body. Preserve the user's body exactly; never invent a payload. Use exact catalog destinations, asking which provider/type if ambiguous. AWS supports SQS queues and SNS topics. Return draft=null until all details are known.`;
     const content = await this.runtime.generate(
       context.key,

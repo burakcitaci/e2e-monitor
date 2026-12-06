@@ -57,6 +57,8 @@ interface DataTableProps<TData, TValue> {
   onEditRow?: (row: TData) => void;
   deleteDescription?: string;
   tableClassName?: string;
+  paginate?: boolean;
+  emptyMessage?: string;
 }
 
 export function DataTable<TData, TValue>({
@@ -71,6 +73,8 @@ export function DataTable<TData, TValue>({
   onEditRow,
   deleteDescription = 'This cannot be undone.',
   tableClassName,
+  paginate = true,
+  emptyMessage = 'No results.',
 }: Readonly<DataTableProps<TData, TValue>>) {
   const [deleting, setDeleting] = React.useState(false);
   const [deleteError, setDeleteError] = React.useState('');
@@ -118,6 +122,7 @@ export function DataTable<TData, TValue>({
     getCoreRowModel: getCoreRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
+    manualPagination: !paginate,
     getSortedRowModel: getSortedRowModel(),
     getFacetedRowModel: getFacetedRowModel(),
     getFacetedUniqueValues: getFacetedUniqueValues(),
@@ -281,14 +286,14 @@ export function DataTable<TData, TValue>({
                   colSpan={table.getVisibleLeafColumns().length + 1}
                   className="h-16 text-center text-xs text-muted-foreground"
                 >
-                  No results.
+                  {emptyMessage}
                 </TableCell>
               </TableRow>
             )}
           </TableBody>
         </Table>
       </div>
-      <DataTablePagination table={table} />
+      {paginate && <DataTablePagination table={table} />}
       {deleteError && (
         <p role="alert" className="text-sm text-destructive">
           {deleteError}

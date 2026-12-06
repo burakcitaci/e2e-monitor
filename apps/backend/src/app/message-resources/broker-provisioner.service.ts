@@ -189,23 +189,11 @@ export class BrokerProvisionerService implements OnModuleDestroy {
             { abortSignal: signal },
           );
         } else {
-          let topicArn: string | undefined;
-          let nextToken: string | undefined;
-          do {
-            const topics = await this.sns.send(
-              new ListTopicsCommand({ NextToken: nextToken }),
-              { abortSignal: signal },
-            );
-            topicArn = topics.Topics?.find((topic) =>
-              topic.TopicArn?.endsWith(`:${resource.name}`),
-            )?.TopicArn;
-            nextToken = topics.NextToken;
-          } while (!topicArn && nextToken);
+          const topicArn = await this.findTopicArn(resource.name, signal);
           if (!topicArn) return;
-          await this.sns.send(
-            new DeleteTopicCommand({ TopicArn: topicArn }),
-            { abortSignal: signal },
-          );
+          await this.sns.send(new DeleteTopicCommand({ TopicArn: topicArn }), {
+            abortSignal: signal,
+          });
         }
         return;
       }
@@ -249,6 +237,78 @@ export class BrokerProvisionerService implements OnModuleDestroy {
         `Could not delete ${resource.provider} ${resource.type} (${code}). The MongoDB record was kept; retry the deletion.`,
       );
     }
+  }
+
+  async verify(resource: CreateMessageResourceDto) {
+    const signal = AbortSignal.timeout(10_000);
+    const operation = { abortSignal: signal };
+    const missingSubscriptions: string[] = [];
+    try {
+      let exists: boolean;
+      if (resource.provider === Provider.AWS) {
+        exists =
+          resource.type === ResourceType.TOPIC
+            ? Boolean(await this.findTopicArn(resource.name, signal))
+            : Boolean(
+                (
+                  await this.sqs.send(
+                    new GetQueueUrlCommand({ QueueName: resource.name }),
+                    operation,
+                  )
+                ).QueueUrl,
+              );
+      } else if (resource.type === ResourceType.QUEUE) {
+        exists = await this.azure.queueExists(resource.name, operation);
+      } else {
+        exists = await this.azure.topicExists(resource.name, operation);
+        if (exists) {
+          for (const subscription of resource.subscriptions ?? []) {
+            if (
+              !(await this.azure.subscriptionExists(
+                resource.name,
+                subscription,
+                operation,
+              ))
+            ) {
+              missingSubscriptions.push(subscription);
+            }
+          }
+        }
+      }
+      return {
+        status:
+          exists && !missingSubscriptions.length
+            ? ('verified' as const)
+            : ('missing' as const),
+        missingSubscriptions,
+      };
+    } catch (error) {
+      const code = error instanceof Error ? error.name : '';
+      const missing = [
+        'QueueDoesNotExist',
+        'AWS.SimpleQueueService.NonExistentQueue',
+      ].includes(code);
+      return {
+        status: missing ? ('missing' as const) : ('unavailable' as const),
+        missingSubscriptions,
+      };
+    }
+  }
+
+  private async findTopicArn(name: string, signal: AbortSignal) {
+    let nextToken: string | undefined;
+    do {
+      const topics = await this.sns.send(
+        new ListTopicsCommand({ NextToken: nextToken }),
+        { abortSignal: signal },
+      );
+      const topicArn = topics.Topics?.find((topic) =>
+        topic.TopicArn?.endsWith(`:${name}`),
+      )?.TopicArn;
+      if (topicArn) return topicArn;
+      nextToken = topics.NextToken;
+    } while (nextToken);
+    return undefined;
   }
 
   private async createAzureEntity(

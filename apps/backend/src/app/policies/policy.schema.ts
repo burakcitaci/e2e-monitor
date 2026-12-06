@@ -2,9 +2,11 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 
 @Schema({ collection: 'Policies', timestamps: true })
 export class Policy {
+  updatedAt?: Date;
   @Prop({ unique: true, sparse: true, select: false }) identity?: string;
   @Prop({ required: true, trim: true }) name!: string;
-  @Prop({ required: true, enum: ['azure', 'aws'], default: 'azure' }) provider!: 'azure' | 'aws';
+  @Prop({ required: true, enum: ['azure', 'aws'], default: 'azure' })
+  provider!: 'azure' | 'aws';
   @Prop({ trim: true, default: '' }) namespace!: string;
   @Prop({ required: true, trim: true }) sourceService!: string;
   @Prop({ required: true, trim: true }) destinationService!: string;

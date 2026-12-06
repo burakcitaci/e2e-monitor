@@ -24,11 +24,20 @@ class ContractController {
   @Post() create(@Body() dto: ContractDto) {
     return dto;
   }
+
+  @Get('detail/:id') detail() {
+    return new ContractResponse();
+  }
+
+  @Get('failure/:id') fail() {
+    throw new Error('private upstream details');
+  }
 }
 
 describe('application HTTP configuration', () => {
   let app: INestApplication;
   let baseUrl: string;
+  const logger = { setContext: jest.fn(), log: jest.fn(), error: jest.fn() };
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({
@@ -36,7 +45,7 @@ describe('application HTTP configuration', () => {
       controllers: [ContractController],
     })
       .overrideProvider(AppLogger)
-      .useValue({ setContext: jest.fn(), log: jest.fn(), error: jest.fn() })
+      .useValue(logger)
       .compile();
     app = module.createNestApplication({ logger: false });
     configureApplication(app, {
@@ -96,5 +105,30 @@ describe('application HTTP configuration', () => {
     expect(response.headers.get('access-control-allow-headers')).toBe(
       'Content-Type,Authorization',
     );
+  });
+
+  it('logs registered routes and status without request values or upstream errors', async () => {
+    logger.log.mockClear();
+    logger.error.mockClear();
+    const url = `${baseUrl}/api/v1/bootstrap-contract`;
+    const request = 'private-id?search=private-search';
+
+    expect((await fetch(`${url}/detail/${request}`)).status).toBe(200);
+    const failure = await fetch(`${url}/failure/${request}`);
+    expect(await failure.json()).toMatchObject({
+      statusCode: 500,
+      message: 'Internal server error',
+    });
+
+    expect(logger.log.mock.calls).toEqual([
+      [
+        expect.stringMatching(
+          /^GET \/api\/v1\/bootstrap-contract\/detail\/:id \d+ms$/,
+        ),
+      ],
+    ]);
+    expect(logger.error.mock.calls).toEqual([
+      ['GET /api/v1/bootstrap-contract/failure/:id returned 500'],
+    ]);
   });
 });

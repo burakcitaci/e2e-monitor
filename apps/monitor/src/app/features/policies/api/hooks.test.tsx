@@ -70,11 +70,23 @@ describe('policy server state', () => {
     api.getPolicy.mockRejectedValue(new Error('No fixture'));
     rerender({ id: 'policy', minutes: 30 });
     await waitFor(() =>
-      expect(api.getPolicy).toHaveBeenCalledWith('policy', 30),
+      expect(api.getPolicy).toHaveBeenCalledWith(
+        'policy',
+        30,
+        1,
+        '',
+        expect.any(AbortSignal),
+      ),
     );
     rerender({ id: 'policy', minutes: 60 });
     await waitFor(() =>
-      expect(api.getPolicy).toHaveBeenCalledWith('policy', 60),
+      expect(api.getPolicy).toHaveBeenCalledWith(
+        'policy',
+        60,
+        1,
+        '',
+        expect.any(AbortSignal),
+      ),
     );
     expect(client.getQueryState(policyKeys.detail('policy', 30))).toBeDefined();
     expect(client.getQueryState(policyKeys.detail('policy', 60))).toBeDefined();

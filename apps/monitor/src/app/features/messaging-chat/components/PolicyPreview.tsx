@@ -1,6 +1,7 @@
 import type { PolicyDraft } from '@e2e-monitor/entities';
 import { Button } from '../../../components/ui/button';
 import { useCreatePolicy } from '../../policies/api/hooks';
+import { useMonitorAccess } from '../../../lib/monitor-access';
 
 export function PolicyPreview({
   draft,
@@ -11,6 +12,7 @@ export function PolicyPreview({
   pending: boolean;
   onDismiss: () => void;
 }) {
+  const { canManage } = useMonitorAccess();
   const {
     mutate: create,
     isPending: saving,
@@ -44,24 +46,26 @@ export function PolicyPreview({
       </p>
       {created ? (
         <p role="status" className="text-sm text-green-600">
-          Policy created.
+          Policy saved. Evaluation pending.
         </p>
       ) : (
         <div className="flex gap-2">
-          <Button
-            disabled={pending || saving}
-            onClick={() =>
-              create({
-                ...draft,
-                provider:
-                  (draft as PolicyDraft & { provider?: 'azure' | 'aws' })
-                    .provider ?? 'azure',
-                enabled: true,
-              })
-            }
-          >
-            {saving ? 'Creating…' : 'Create policy'}
-          </Button>
+          {canManage && (
+            <Button
+              disabled={pending || saving}
+              onClick={() =>
+                create({
+                  ...draft,
+                  provider:
+                    (draft as PolicyDraft & { provider?: 'azure' | 'aws' })
+                      .provider ?? 'azure',
+                  enabled: true,
+                })
+              }
+            >
+              {saving ? 'Creating…' : 'Create policy'}
+            </Button>
+          )}
           <Button
             variant="outline"
             disabled={pending || saving}

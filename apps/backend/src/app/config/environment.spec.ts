@@ -40,4 +40,29 @@ describe('application environment', () => {
       'http://second.test',
     ]);
   });
+
+  it('requires separate shared access and capture credentials and keeps local access on loopback', () => {
+    const config = {
+      MONITOR_ACCESS_MODE: 'shared',
+      MONITOR_ADMIN_TOKEN: 'a'.repeat(32),
+      MONITOR_OPERATOR_TOKEN: 'b'.repeat(32),
+      CAPTURE_TOKEN: 'c'.repeat(32),
+    };
+    expect(environmentSchema.validate(config).error).toBeUndefined();
+    expect(
+      environmentSchema.validate({
+        ...config,
+        CAPTURE_TOKEN: config.MONITOR_OPERATOR_TOKEN,
+      }).error,
+    ).toBeDefined();
+    expect(
+      environmentSchema.validate({ ...config, MONITOR_ADMIN_TOKEN: '' }).error,
+    ).toBeDefined();
+    expect(new AppConfigService(new ConfigService(config)).listenHost).toBe(
+      '0.0.0.0',
+    );
+    expect(new AppConfigService(new ConfigService()).listenHost).toBe(
+      '127.0.0.1',
+    );
+  });
 });

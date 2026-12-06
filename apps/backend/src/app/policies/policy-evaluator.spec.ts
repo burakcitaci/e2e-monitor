@@ -72,6 +72,27 @@ describe('policy evaluator', () => {
     expect(evaluatePolicy(policy, [other], now).status).toBe('no_data');
   });
 
+  it('includes window endpoints and skips invalid or out-of-window timestamps', () => {
+    const result = evaluatePolicy(
+      policy,
+      [
+        capture('too-early', '2026-10-23T09:30:09.999Z'),
+        capture('window-start', '2026-10-23T09:30:10Z'),
+        capture('window-end', '2026-10-23T10:00:10Z'),
+        capture('future', '2026-10-23T10:00:10.001Z'),
+        capture('invalid', 'invalid'),
+      ],
+      now,
+    );
+
+    expect(
+      result.messages.map(({ detailId, outcome }) => [detailId, outcome]),
+    ).toEqual([
+      ['window-start', 'missing'],
+      ['window-end', 'pending'],
+    ]);
+  });
+
   it('requires the configured minimum sample count', () => {
     const result = evaluatePolicy(
       { ...policy, minimumSampleCount: 2 },

@@ -6,7 +6,9 @@ import {
   DataTable,
   DataTableColumnHeader,
 } from '../../../components/data-table';
-import { PageSection } from '../../../components/common/Page';
+import { PagePagination, PageSection } from '../../../components/common/Page';
+import { Button } from '../../../components/ui/button';
+import { Input } from '../../../components/ui/input';
 
 type EvidenceMessage = PolicyEvaluation['messages'][number];
 const detailPath = (message: EvidenceMessage) =>
@@ -43,7 +45,9 @@ const columns: ColumnDef<EvidenceMessage>[] = [
               : 'destructive'
         }
       >
-        {row.original.outcome}
+        {row.original.outcome === 'missing'
+          ? 'No receive report'
+          : row.original.outcome}
       </Badge>
     ),
   },
@@ -67,7 +71,7 @@ const columns: ColumnDef<EvidenceMessage>[] = [
       <span className="whitespace-nowrap text-muted-foreground">
         {row.original.receivedAt
           ? new Date(row.original.receivedAt).toLocaleString()
-          : 'Not received'}
+          : 'Not reported'}
       </span>
     ),
   },
@@ -86,9 +90,17 @@ const columns: ColumnDef<EvidenceMessage>[] = [
 export function PolicyEvidence({
   policy,
   evaluation,
+  page,
+  onPageChange,
+  search,
+  onSearch,
 }: {
   policy: Policy;
   evaluation: PolicyEvaluation;
+  page: number;
+  onPageChange: (page: number) => void;
+  search: string;
+  onSearch: (value: string) => void;
 }) {
   const navigate = useNavigate();
   return (
@@ -97,19 +109,81 @@ export function PolicyEvidence({
       description={
         <>
           {policy.sourceService} → {policy.destinationService} through{' '}
-          {policy.destination}/subscriptions/{policy.subscription}. Messages
-          become missing after {policy.thresholdSeconds}s without a receive
-          report.
+          {policy.destination}/subscriptions/{policy.subscription}. The policy
+          counts a missing receive report after {policy.thresholdSeconds}s as a
+          missed deadline.
         </>
       }
     >
+      {evaluation.freshness && (
+        <p className="text-xs text-muted-foreground">
+          Latest matching send{' '}
+          {evaluation.freshness.lastSentAt
+            ? new Date(evaluation.freshness.lastSentAt).toLocaleString()
+            : 'unreported'}{' '}
+          · Latest matching receive{' '}
+          {evaluation.freshness.lastReceivedAt
+            ? new Date(evaluation.freshness.lastReceivedAt).toLocaleString()
+            : 'unreported'}
+        </p>
+      )}
+      {evaluation.evidence && (
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onSearch(
+              String(
+                new FormData(event.currentTarget).get('search') ?? '',
+              ).trim(),
+            );
+          }}
+        >
+          <label className="space-y-1">
+            <span className="block text-xs">Message ID</span>
+            <Input
+              key={search}
+              name="search"
+              defaultValue={search}
+              maxLength={256}
+            />
+          </label>
+          <Button type="submit" variant="outline" size="sm">
+            Search evidence
+          </Button>
+          {search && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => onSearch('')}
+            >
+              Clear
+            </Button>
+          )}
+        </form>
+      )}
       <DataTable
         columns={columns}
-        data={evaluation.messages}
-        searchKey="messageId"
+        data={evaluation.evidence?.items ?? evaluation.messages}
+        paginate={!evaluation.evidence}
+        emptyMessage={
+          search
+            ? 'No evidence matches this message ID.'
+            : 'No matching messages in this range.'
+        }
+        searchKey={evaluation.evidence ? undefined : 'messageId'}
         searchPlaceholder="Search messages..."
         onRowClick={(message) => navigate(detailPath(message))}
       />
+      {evaluation.evidence && (
+        <PagePagination
+          page={page}
+          size={evaluation.evidence.size}
+          total={evaluation.evidence.total}
+          onChange={onPageChange}
+        />
+      )}
     </PageSection>
   );
 }

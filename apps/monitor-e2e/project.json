@@ -2,6 +2,7 @@
   "name": "monitor-e2e",
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "projectType": "application",
+  "tags": ["scope:browser-test"],
   "sourceRoot": "apps/monitor-e2e/src",
   "implicitDependencies": ["@e2e-monitor/monitor"],
   "targets": {

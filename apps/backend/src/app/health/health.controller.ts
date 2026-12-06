@@ -6,8 +6,10 @@ import {
 } from '@nestjs/terminus';
 import { InjectConnection } from '@nestjs/mongoose';
 import { Connection } from 'mongoose';
+import { PublicMonitorRoute } from '../common/http/monitor-access';
 
 @Controller('health')
+@PublicMonitorRoute()
 export class HealthController {
   constructor(
     private readonly health: HealthCheckService,

@@ -28,6 +28,9 @@ import {
   policyEvaluationSchema,
   policyDetailSchema,
   Policy,
+  messageSummariesSchema,
+  monitorSessionSchema,
+  brokerVerificationSchema,
 } from './schemas';
 
 // API Response types
@@ -60,9 +63,43 @@ class ApiError extends Error {
 
 class ApiClient {
   private readonly baseUrl: string;
+  private accessToken =
+    typeof window === 'undefined'
+      ? ''
+      : (sessionStorage.getItem('monitor-access-token') ?? '');
+  onUnauthorized?: () => void;
 
   constructor(baseUrl = config.api.baseUrl) {
     this.baseUrl = baseUrl;
+  }
+
+  setAccessToken(token: string) {
+    this.accessToken = token;
+    if (token) sessionStorage.setItem('monitor-access-token', token);
+    else sessionStorage.removeItem('monitor-access-token');
+  }
+
+  async getMonitorSession(token = this.accessToken) {
+    return this.requestData('/access', monitorSessionSchema, {
+      headers: { Authorization: token ? `Bearer ${token}` : '' },
+      signal: AbortSignal.timeout(8000),
+    });
+  }
+
+  async getMessageSummaries(filters: URLSearchParams, signal: AbortSignal) {
+    return this.requestData(
+      `/tracked-messages/tracking/summary?${filters}`,
+      messageSummariesSchema,
+      { signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]) },
+    );
+  }
+
+  async verifyMessageResource(id: string) {
+    return this.requestData(
+      `/message-resources/resources/${encodeURIComponent(id)}/verification`,
+      brokerVerificationSchema,
+      { cache: 'no-store' },
+    );
   }
 
   async getPolicies() {
@@ -128,10 +165,22 @@ class ApiClient {
     });
   }
 
-  async getPolicy(id: string, minutes?: number) {
+  async getPolicy(
+    id: string,
+    minutes?: number,
+    evidencePage = 1,
+    evidenceSearch = '',
+    signal?: AbortSignal,
+  ) {
+    const params = new URLSearchParams();
+    if (minutes) params.set('minutes', String(minutes));
+    if (evidencePage !== 1) params.set('evidencePage', String(evidencePage));
+    if (evidenceSearch) params.set('evidenceSearch', evidenceSearch);
     const response = await this.request(
-      `/policies/${encodeURIComponent(id)}${minutes ? `?minutes=${minutes}` : ''}`,
-      undefined,
+      `/policies/${encodeURIComponent(id)}${params.size ? `?${params}` : ''}`,
+      signal
+        ? { signal: AbortSignal.any([signal, AbortSignal.timeout(45000)]) }
+        : undefined,
       apiResponseSchema(policyDetailSchema),
     );
     return (response as ApiResponse<z.infer<typeof policyDetailSchema>>).data;
@@ -140,11 +189,37 @@ class ApiClient {
   async evaluatePolicy(id: string) {
     const response = await this.request(
       `/policies/${encodeURIComponent(id)}/evaluate`,
-      undefined,
+      { method: 'POST' },
       apiResponseSchema(policyEvaluationSchema),
     );
     return (response as ApiResponse<z.infer<typeof policyEvaluationSchema>>)
       .data;
+  }
+
+  async previewPolicy(
+    policy: Omit<Policy, '_id' | 'effectiveFrom' | 'latestEvaluation'>,
+  ) {
+    return this.requestData('/policies/preview', policyEvaluationSchema, {
+      method: 'POST',
+      body: JSON.stringify(policy),
+    });
+  }
+
+  private async requestData<T extends z.ZodTypeAny>(
+    endpoint: string,
+    schema: T,
+    options?: RequestInit,
+  ): Promise<z.output<T>> {
+    const envelope = apiResponseSchema(schema).extend({
+      success: z.literal(true),
+      data: schema,
+    });
+    const response = await this.request<ApiResponse<z.output<T>>>(
+      endpoint,
+      options,
+      envelope,
+    );
+    return (response as { data: z.output<T> }).data;
   }
 
   private async request<T>(
@@ -156,16 +231,21 @@ class ApiClient {
 
     try {
       const response = await fetch(url, {
+        ...options,
         headers: {
           'Content-Type': 'application/json',
+          ...(this.accessToken && {
+            Authorization: `Bearer ${this.accessToken}`,
+          }),
           ...options?.headers,
         },
         signal: options?.signal ?? AbortSignal.timeout(45000),
         credentials: 'include', // Include cookies for CORS requests
-        ...options,
       });
 
       if (!response.ok) {
+        if (response.status === 401 && endpoint !== '/access')
+          this.onUnauthorized?.();
         const errorData = await response.json().catch(() => ({}));
         throw new ApiError(
           response.status,

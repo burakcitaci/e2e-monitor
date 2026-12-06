@@ -1,5 +1,6 @@
 import {
   Body,
+  ConflictException,
   Controller,
   Headers,
   Post,
@@ -8,8 +9,11 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { CaptureEventDto } from './capture-event.dto';
 import { CaptureService } from './capture.service';
+import { CaptureConflictError } from './capture-state';
+import { PublicMonitorRoute } from '../common/http/monitor-access';
 
 @Controller('events')
+@PublicMonitorRoute()
 export class CaptureController {
   constructor(
     private readonly capture: CaptureService,
@@ -25,6 +29,13 @@ export class CaptureController {
       this.config.get<string>('CAPTURE_TOKEN') || 'local-capture-token';
     if (authorization !== `Bearer ${token}`)
       throw new UnauthorizedException('Invalid capture token');
-    return { success: true, data: await this.capture.ingest(event) };
+    try {
+      return { success: true, data: await this.capture.ingest(event) };
+    } catch (error) {
+      if (error instanceof CaptureConflictError) {
+        throw new ConflictException(error.message);
+      }
+      throw error;
+    }
   }
 }

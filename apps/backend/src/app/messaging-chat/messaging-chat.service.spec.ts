@@ -123,26 +123,13 @@ describe('LLM messaging planner', () => {
   });
   it('routes policy language to policy planning and supplies observed routes', async () => {
     service = new MessagingChatService(runtime, {
-      allStates: async () => [
+      observedPolicyRoutes: async () => [
         {
-          id: 'capture-id',
-          state: {
-            captureId: 'capture-id',
-            messageId: 'message-id',
-            namespace: policyDraft.namespace,
-            destination: policyDraft.destination,
-            sent: {
-              service: policyDraft.sourceService,
-              occurredAt: '2026-10-23T10:00:00Z',
-              body: 'hello',
-            },
-            deliveries: [
-              {
-                subscription: policyDraft.subscription,
-                service: policyDraft.destinationService,
-              },
-            ],
-          },
+          namespace: policyDraft.namespace,
+          sourceService: policyDraft.sourceService,
+          destination: policyDraft.destination,
+          subscription: policyDraft.subscription,
+          destinationService: policyDraft.destinationService,
         },
       ],
     } as never);

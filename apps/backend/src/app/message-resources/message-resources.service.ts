@@ -25,6 +25,16 @@ export class MessageResourcesService {
   async findMessageResources(): Promise<MessagingResource[]> {
     return this.messagingResourceModel.find().lean().exec();
   }
+
+  async verifyMessageResource(id: string) {
+    const resource = await this.messagingResourceModel
+      .findOne({ id })
+      .lean()
+      .exec();
+    if (!resource) throw new NotFoundException('Message resource not found');
+    const verification = await this.broker.verify(resource);
+    return { ...verification, checkedAt: new Date().toISOString() };
+  }
   async createMessageResource(
     dto: CreateMessageResourceDto,
   ): Promise<MessagingResource> {
@@ -79,11 +89,14 @@ export class MessageResourcesService {
         ...(dto.subscriptions ?? []),
       ]),
     ];
-    const brokerAddress = await this.broker.ensure({
-      ...current,
-      ...dto,
-      subscriptions,
-    }, current.subscriptions ?? []);
+    const brokerAddress = await this.broker.ensure(
+      {
+        ...current,
+        ...dto,
+        subscriptions,
+      },
+      current.subscriptions ?? [],
+    );
     const result = await this.messagingResourceModel
       .findOneAndUpdate(
         { id },
@@ -98,7 +111,10 @@ export class MessageResourcesService {
     return result;
   }
   async deleteMessageResource(id: string): Promise<MessagingResource> {
-    const current = await this.messagingResourceModel.findOne({ id }).lean().exec();
+    const current = await this.messagingResourceModel
+      .findOne({ id })
+      .lean()
+      .exec();
     if (!current) {
       throw new NotFoundException('Message resource not found');
     }

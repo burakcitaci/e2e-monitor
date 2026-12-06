@@ -179,6 +179,8 @@ list shows MongoDB records, with no hardcoded browser-side broker catalog. Exist
 configuration-only entities can be registered by creating the same named resource.
 Editing adds subscriptions and rechecks the broker; renaming/moving entities is
 rejected. Catalog status is not a broker health check. This does not publish or consume messages.
+Use **Verify in broker** to check that a saved entity and its configured Azure
+subscriptions still exist. The result includes the time of the check.
 
 ## Message capture
 
@@ -194,14 +196,15 @@ AWS captures support SQS queues and SNS topics delivered through subscribed SQS 
 use the queue name as the delivery target in `subscription`.
 
 MongoDB stores snapshots in `CapturedMessages`. Tracking queries also include
-legacy `Messages` history; old data is not migrated or deleted. Each observed
-subscriber has a list row. Click the row to open a stable publication detail page
-with all observed subscribers, payload, metadata, and timing analysis. Both views
+legacy `Messages` history. The Messages page shows one row per publication or
+legacy record and loads payloads in the detail view. The list opens on the last
+24 hours. Filter by time, exact ID,
+destination, publisher, broker, or status. The first page and detail views
 refresh every three seconds. Durations with missing timestamps or inconsistent
 clocks are unavailable; completion statistics cover observed subscribers only.
 
-Reports are best effort. The example uses a bounded HTTP timeout without durable
-buffering, batching, or retries. A broker operation may succeed while its capture
+Reports are best effort. The example retries transient failures at most twice
+within a three-second budget. A broker operation may succeed while its capture
 report is lost. A published NuGet package is not included.
 
 ## Delivery policies
@@ -212,11 +215,15 @@ destination, subscription, and receiver service. Configure the delivery deadline
 required success percentage, evaluation window, and minimum sample count.
 For example, require 95% of messages from `financing-api` to `application-events`
 to reach `orders-consumer` through `logging-service` within one second.
+From a captured subscriber delivery, open a prefilled policy and preview it using
+recent captures. Saving a policy returns immediately with evaluation pending.
 
 The API evaluates policies automatically every 30 seconds and stores evaluation
 history in MongoDB. Delivery latency measures send to receive, independently of
 handler completion. Messages still within their delivery deadline are pending;
 overdue messages without a matching receive report count as missing.
+Policy evidence shows the latest matching send and receive reports and supports
+paging and message ID search. Administrators can trigger a fresh evaluation.
 
 Policy details support the last 15 or 30 minutes, 1 or 4 hours, 1 day, 1 week,
 and 30 days. Historical analysis applies the current policy rules to messages
@@ -254,6 +261,19 @@ See [chat configuration and limits](docs/messaging-chat.md).
 `GET /api/v1/health/live` checks process liveness. `/health/ready` checks MongoDB
 only; `/health` is an alias. Broker availability cannot make the collector unready.
 The API uses URI versioning under `/api/v1`.
+
+## Shared monitor access
+
+Local mode binds the API to `127.0.0.1` and opens the monitor without a sign-in.
+For access across machines, set `MONITOR_ACCESS_MODE=shared` and supply distinct
+`MONITOR_ADMIN_TOKEN`, `MONITOR_OPERATOR_TOKEN`, and `CAPTURE_TOKEN` values. Use
+at least 32 random ASCII letters, digits, or underscores per token. Serve the
+monitor and API over HTTPS and configure `CORS_ORIGIN` for the monitor URL.
+The API listens on all IPv4 interfaces in shared mode. Instrumented applications
+continue to send the capture token to `/api/v1/events`. Operators can inspect
+messages, policy results, and resources, verify broker entities, and use saved
+chat. Administrators can also modify policy rules, broker resources, and legacy
+tracking records. Health checks remain available without a monitor token.
 
 ## Commands and verification
 

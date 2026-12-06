@@ -1,5 +1,18 @@
-import { ConflictException } from '@nestjs/common';
-import { CaptureEventDto } from './capture-event.dto';
+export interface CaptureEvent {
+  provider?: 'azure' | 'aws';
+  destinationType?: 'topic' | 'queue';
+  captureId: string;
+  messageId: string;
+  namespace: string;
+  destination: string;
+  type: 'sent' | 'received' | 'completed';
+  service: string;
+  occurredAt: string;
+  subscription?: string;
+  body?: string;
+}
+
+export class CaptureConflictError extends Error {}
 
 export interface CaptureDelivery {
   subscription: string;
@@ -22,28 +35,36 @@ export interface CaptureState {
 const earliest = (old: string | undefined, next: string) =>
   !old || Date.parse(next) < Date.parse(old) ? next : old;
 
+export function captureTransport(
+  capture: Pick<CaptureEvent, 'provider' | 'destinationType'>,
+) {
+  const provider = capture.provider ?? 'azure';
+  const destinationType =
+    capture.destinationType ?? (provider === 'aws' ? 'queue' : 'topic');
+  return { provider, destinationType };
+}
+
 /** A monotonic snapshot: duplicate and late reports cannot undo receipt or completion. */
 export function applyCaptureEvent(
   state: CaptureState | undefined,
-  event: CaptureEventDto,
+  event: CaptureEvent,
 ): CaptureState {
-  const provider = event.provider ?? 'azure';
-  const destinationType =
-    event.destinationType ?? (provider === 'aws' ? 'queue' : 'topic');
-  if (
-    state &&
-    ((state.provider ?? 'azure') !== provider ||
-      (state.destinationType ??
-        (state.provider === 'aws' ? 'queue' : 'topic')) !== destinationType)
-  ) {
-    throw new ConflictException(
-      'Capture provider or destination type does not match the existing message',
-    );
-  }
-  if (state && state.messageId !== event.messageId) {
-    throw new ConflictException(
-      'Capture ID already belongs to another broker message',
-    );
+  const { provider, destinationType } = captureTransport(event);
+  if (state) {
+    const stored = captureTransport(state);
+    if (
+      stored.provider !== provider ||
+      stored.destinationType !== destinationType
+    ) {
+      throw new CaptureConflictError(
+        'Capture provider or destination type does not match the existing message',
+      );
+    }
+    if (state.messageId !== event.messageId) {
+      throw new CaptureConflictError(
+        'Capture ID already belongs to another broker message',
+      );
+    }
   }
   const next: CaptureState = state
     ? structuredClone(state)
@@ -57,19 +78,23 @@ export function applyCaptureEvent(
         deliveries: [],
       };
   if (event.type === 'sent') {
+    if (event.body === undefined)
+      throw new TypeError('Sent events require a body');
     next.sent ??= {
       service: event.service,
       occurredAt: event.occurredAt,
-      body: event.body!,
+      body: event.body,
     };
   } else {
+    const { subscription } = event;
+    if (subscription === undefined)
+      throw new TypeError('Subscriber events require a subscription');
     let delivery = next.deliveries.find(
       (item) =>
-        item.subscription === event.subscription &&
-        item.service === event.service,
+        item.subscription === subscription && item.service === event.service,
     );
     if (!delivery) {
-      delivery = { subscription: event.subscription!, service: event.service };
+      delivery = { subscription, service: event.service };
       next.deliveries.push(delivery);
     }
     if (event.type === 'received') {

@@ -2,10 +2,12 @@ import { Type } from 'class-transformer';
 import {
   IsBoolean,
   IsIn,
+  IsInt,
   IsNumber,
   IsOptional,
   IsString,
   Max,
+  MaxLength,
   Min,
 } from 'class-validator';
 
@@ -14,6 +16,18 @@ export class PolicyHistoryQueryDto {
   @Type(() => Number)
   @IsIn([15, 30, 60, 240, 1440, 10080, 43200])
   minutes?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100000)
+  evidencePage = 1;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(256)
+  evidenceSearch?: string;
 }
 
 export class CreatePolicyDto {
@@ -35,6 +49,7 @@ export class CreatePolicyDto {
   @Type(() => Number)
   @IsNumber()
   @Min(1)
+  @Max(43200)
   evaluationWindowMinutes?: number;
   @IsOptional()
   @Type(() => Number)
@@ -67,6 +82,7 @@ export class UpdatePolicyDto {
   @Type(() => Number)
   @IsNumber()
   @Min(1)
+  @Max(43200)
   evaluationWindowMinutes?: number;
   @IsOptional()
   @Type(() => Number)

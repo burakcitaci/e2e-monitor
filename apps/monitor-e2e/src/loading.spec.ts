@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, otherMonitorApi } from './monitor-api.fixture';
 
 test('initial route avoids loading thousands of individual icon modules', async ({
   page,
@@ -7,7 +7,7 @@ test('initial route avoids loading thousands of individual icon modules', async 
   page.on('request', (request) => {
     if (request.resourceType() === 'script') scriptRequests.push(request.url());
   });
-  await page.route('**/api/v1/**', (route) =>
+  await page.route(otherMonitorApi, (route) =>
     route.fulfill({
       json: {
         success: true,

@@ -11,10 +11,17 @@ import {
 } from './api/hooks';
 import { emptyResourceForm, resourceForm } from './lib/resource-form';
 import { toast } from 'sonner';
-import { Page, PageHeader, PageState } from '../../components/common/Page';
+import {
+  CollectionState,
+  Page,
+  PageHeader,
+} from '../../components/common/Page';
+import { Button } from '../../components/ui/button';
+import { useMonitorAccess } from '../../lib/monitor-access';
 import { StatisticsCards } from '../../components/common/StatisticsCards';
 
 export default function MessagingResources() {
+  const { canManage } = useMonitorAccess();
   const [open, setOpen] = useState(false);
   const [currentResource, setCurrentResource] =
     useState<MessagingResource | null>(null);
@@ -23,6 +30,7 @@ export default function MessagingResources() {
     isLoading,
     error,
     refetch,
+    dataUpdatedAt,
   } = useGetMessageResources();
 
   const { mutateAsync: createMessageResource, isPending: creating } =
@@ -36,7 +44,7 @@ export default function MessagingResources() {
   const statistics = [
     { label: 'Total Resources', value: resources.length },
     {
-      label: 'Active',
+      label: 'Active in catalog',
       value: resources.filter((resource) => resource.status === 'active')
         .length,
     },
@@ -96,33 +104,48 @@ export default function MessagingResources() {
     <Page>
       <PageHeader
         title="Queues and Topics"
-        description="Create queues and topics in Azure Service Bus or AWS, then persist their records in MongoDB."
+        description="Saved broker resources and their catalog status."
+        actions={
+          canManage && (
+            <Button
+              onClick={() => {
+                resetForm();
+                setOpen(true);
+              }}
+            >
+              Add resource
+            </Button>
+          )
+        }
       />
-      {isLoading && <PageState title="Loading resources…" />}
-      {error && (
-        <PageState
-          title="Could not load resources"
-          description={error.message}
-          retry={() => void refetch()}
+      <CollectionState
+        name="resources"
+        loading={isLoading}
+        error={error}
+        updatedAt={dataUpdatedAt}
+        empty={messageResources?.length === 0}
+        retry={() => void refetch()}
+      />
+
+      {messageResources && <StatisticsCards items={statistics} />}
+
+      {resources.length > 0 && (
+        <DataTable
+          tableClassName="[&_th:last-child]:w-px [&_td:last-child]:whitespace-nowrap"
+          searchKey="name"
+          searchPlaceholder="Search resources..."
+          columns={createColumns()}
+          onEditRow={canManage ? handleEdit : undefined}
+          onDeleteRow={
+            canManage
+              ? (resource) => deleteMessageResource(resource.id)
+              : undefined
+          }
+          deleteDescription="This deletes the selected resources from the broker and MongoDB. This cannot be undone."
+          data={resources}
+          emptyMessage="No resources match these filters."
         />
       )}
-
-      <StatisticsCards items={statistics} />
-
-      <DataTable
-        tableClassName="[&_th:last-child]:w-px [&_td:last-child]:whitespace-nowrap"
-        searchKey="name"
-        searchPlaceholder="Search resources..."
-        columns={createColumns()}
-        onEditRow={handleEdit}
-        onDeleteRow={(resource) => deleteMessageResource(resource.id)}
-        deleteDescription="This deletes the selected resources from the broker and MongoDB. This cannot be undone."
-        data={resources}
-        onAdd={() => {
-          resetForm();
-          setOpen(true);
-        }}
-      />
       <DetailSheet
         open={open}
         setOpen={setOpen}

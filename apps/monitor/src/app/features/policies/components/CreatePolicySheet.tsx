@@ -9,7 +9,10 @@ import {
   SheetTitle,
 } from '../../../components/ui/sheet';
 
-import type { PolicyForm } from '../lib/policy-form';
+import { policyFromForm, type PolicyForm } from '../lib/policy-form';
+import { useMutation } from '@tanstack/react-query';
+import { apiClient } from '../../../lib/api-client';
+import { PolicyStatusBadge } from './PolicyStatusBadge';
 export function CreatePolicySheet({
   open,
   onOpenChange,
@@ -27,6 +30,13 @@ export function CreatePolicySheet({
   pending: boolean;
   editing?: boolean;
 }) {
+  const preview = useMutation({
+    mutationFn: (policy: ReturnType<typeof policyFromForm>) =>
+      apiClient.previewPolicy(policy),
+  });
+  const candidate = policyFromForm(form);
+  const currentPreview =
+    JSON.stringify(preview.variables) === JSON.stringify(candidate);
   const textFields = [
     ['name', 'Policy name'],
     ['sourceService', 'Publisher service'],
@@ -107,7 +117,13 @@ export function CreatePolicySheet({
                 required
                 type="number"
                 min={min}
-                max={field === 'requiredSuccessPercentage' ? '100' : undefined}
+                max={
+                  field === 'requiredSuccessPercentage'
+                    ? '100'
+                    : field === 'evaluationWindowMinutes'
+                      ? '43200'
+                      : undefined
+                }
                 step={field === 'thresholdSeconds' ? 'any' : '1'}
                 value={form[field]}
                 onChange={(e) => setForm({ ...form, [field]: e.target.value })}
@@ -115,6 +131,44 @@ export function CreatePolicySheet({
               />
             </label>
           ))}
+          <div className="col-span-full space-y-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={pending || preview.isPending}
+              onClick={(event) => {
+                if (event.currentTarget.form?.reportValidity())
+                  preview.mutate(candidate);
+              }}
+            >
+              {preview.isPending
+                ? 'Checking captures…'
+                : 'Preview with recent captures'}
+            </Button>
+            {currentPreview && preview.data && (
+              <div
+                role="status"
+                className="space-y-2 rounded-md border p-3 text-sm"
+              >
+                <PolicyStatusBadge status={preview.data.status} />
+                <p>
+                  {preview.data.counts.passed} passed ·{' '}
+                  {preview.data.counts.late} late ·{' '}
+                  {preview.data.counts.missing} without a receive report ·{' '}
+                  {preview.data.counts.pending} pending
+                </p>
+                <p className="text-muted-foreground">
+                  Last {form.evaluationWindowMinutes} minutes of matching
+                  captures.
+                </p>
+              </div>
+            )}
+            {currentPreview && preview.error && (
+              <p role="alert" className="text-sm text-destructive">
+                {preview.error.message}
+              </p>
+            )}
+          </div>
           <Button
             type="submit"
             disabled={pending}

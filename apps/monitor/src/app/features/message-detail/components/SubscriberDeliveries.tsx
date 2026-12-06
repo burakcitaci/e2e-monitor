@@ -2,10 +2,23 @@ import { PageSection } from '../../../components/common/Page';
 import { Badge } from '../../../components/ui/badge';
 import { analyzeMessage, formatDuration } from '../lib/analysis';
 import { messageTimestamp } from '../lib/presentation';
+import { Link } from 'react-router';
+import { Button } from '../../../components/ui/button';
+import type { PolicyForm } from '../../policies/lib/policy-form';
 
 type Delivery = ReturnType<typeof analyzeMessage>['timings'][number];
+type PolicyRoute = Pick<
+  PolicyForm,
+  'provider' | 'namespace' | 'sourceService' | 'destination'
+>;
 
-function SubscriberDelivery({ delivery }: { delivery: Delivery }) {
+function SubscriberDelivery({
+  delivery,
+  policyRoute,
+}: {
+  delivery: Delivery;
+  policyRoute?: PolicyRoute;
+}) {
   const durations: [string, number | null][] = [
     ['Delivery', delivery.deliveryMs],
     ['Processing', delivery.processingMs],
@@ -37,14 +50,32 @@ function SubscriberDelivery({ delivery }: { delivery: Delivery }) {
         <br />
         Completed: {messageTimestamp(delivery.completedAt)}
       </p>
+      {policyRoute && delivery.subscription && delivery.service && (
+        <Button variant="outline" size="sm" asChild>
+          <Link
+            to="/policies"
+            state={{
+              policyRoute: {
+                ...policyRoute,
+                subscription: delivery.subscription,
+                destinationService: delivery.service,
+              },
+            }}
+          >
+            Create policy from this delivery
+          </Link>
+        </Button>
+      )}
     </article>
   );
 }
 
 export function SubscriberDeliveries({
   deliveries,
+  policyRoute,
 }: {
   deliveries: Delivery[];
+  policyRoute?: PolicyRoute;
 }) {
   return (
     <PageSection title="Subscriber deliveries">
@@ -58,6 +89,7 @@ export function SubscriberDeliveries({
             <SubscriberDelivery
               key={JSON.stringify([delivery.subscription, delivery.service])}
               delivery={delivery}
+              policyRoute={policyRoute}
             />
           ))}
         </div>

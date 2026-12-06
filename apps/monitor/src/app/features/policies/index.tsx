@@ -1,9 +1,15 @@
 import React from 'react';
 import { PolicyTable } from './components/PolicyTable';
 import { CreatePolicySheet } from './components/CreatePolicySheet';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { toast } from 'sonner';
-import { Page, PageHeader, PageState } from '../../components/common/Page';
+import {
+  CollectionState,
+  Page,
+  PageHeader,
+} from '../../components/common/Page';
+import { Button } from '../../components/ui/button';
+import { useMonitorAccess } from '../../lib/monitor-access';
 import { StatisticsCards } from '../../components/common/StatisticsCards';
 import {
   useCreatePolicy,
@@ -16,13 +22,30 @@ import type { Policy } from '../../lib/schemas';
 
 export default function PoliciesPage() {
   const navigate = useNavigate();
-  const { data: policies = [], isLoading, error, refetch } = usePolicies();
+  const location = useLocation();
+  const { canManage } = useMonitorAccess();
+  const route = canManage ? location.state?.policyRoute : undefined;
+  const { data, isLoading, error, refetch, dataUpdatedAt } = usePolicies();
+  const policies = data ?? [];
   const createPolicy = useCreatePolicy();
   const updatePolicy = useUpdatePolicy();
   const deletePolicy = useDeletePolicy();
-  const [createOpen, setCreateOpen] = React.useState(false);
+  const [createOpen, setCreateOpen] = React.useState(Boolean(route));
   const [editing, setEditing] = React.useState<Policy | null>(null);
-  const [form, setForm] = React.useState(emptyPolicyForm);
+  const [form, setForm] = React.useState(() =>
+    route
+      ? {
+          ...emptyPolicyForm,
+          ...route,
+          name: `${route.destinationService} delivery`,
+        }
+      : emptyPolicyForm,
+  );
+  function openNewPolicy() {
+    setEditing(null);
+    setForm(emptyPolicyForm);
+    setCreateOpen(true);
+  }
   const statistics = [
     { label: 'Total Policies', value: policies.length },
     {
@@ -51,6 +74,7 @@ export default function PoliciesPage() {
           policy: policyFromForm(form),
         });
       else await createPolicy.mutateAsync(policyFromForm(form));
+      toast.success('Policy saved. Evaluation pending.');
       setForm(emptyPolicyForm);
       setEditing(null);
       return true;
@@ -66,48 +90,62 @@ export default function PoliciesPage() {
       <PageHeader
         title="Policies"
         description="Define delivery-time expectations for captured backend messages."
+        actions={
+          canManage && <Button onClick={openNewPolicy}>Create policy</Button>
+        }
       />
-      {isLoading && <PageState title="Loading policies…" />}
-      {error && (
-        <PageState
-          title="Could not load policies"
-          description={error.message}
-          retry={() => void refetch()}
+      <CollectionState
+        name="policies"
+        loading={isLoading}
+        error={error}
+        updatedAt={dataUpdatedAt}
+        empty={data?.length === 0}
+        retry={() => void refetch()}
+      />
+      {data && <StatisticsCards items={statistics} />}
+      {createOpen && (
+        <CreatePolicySheet
+          open={createOpen}
+          onOpenChange={setCreateOpen}
+          form={form}
+          setForm={setForm}
+          editing={editing !== null}
+          pending={createPolicy.isPending || updatePolicy.isPending}
+          onSubmit={async (event) => {
+            if (await create(event)) setCreateOpen(false);
+          }}
         />
       )}
-      <StatisticsCards items={statistics} />
-      <CreatePolicySheet
-        open={createOpen}
-        onOpenChange={setCreateOpen}
-        form={form}
-        setForm={setForm}
-        editing={editing !== null}
-        pending={createPolicy.isPending || updatePolicy.isPending}
-        onSubmit={async (event) => {
-          if (await create(event)) setCreateOpen(false);
-        }}
-      />
-      <PolicyTable
-        onAdd={() => {
-          setEditing(null);
-          setForm(emptyPolicyForm);
-          setCreateOpen(true);
-        }}
-        onDeleteRow={(policy) => deletePolicy.mutateAsync(policy._id)}
-        policies={policies}
-        onOpen={(id) => navigate(`/policies/${encodeURIComponent(id)}`)}
-        onEdit={(policy) => {
-          setEditing(policy);
-          setForm({
-            ...policy,
-            thresholdSeconds: String(policy.thresholdSeconds),
-            requiredSuccessPercentage: String(policy.requiredSuccessPercentage),
-            evaluationWindowMinutes: String(policy.evaluationWindowMinutes),
-            minimumSampleCount: String(policy.minimumSampleCount),
-          });
-          setCreateOpen(true);
-        }}
-      />
+      {policies.length > 0 && (
+        <PolicyTable
+          onDeleteRow={
+            canManage
+              ? (policy) => deletePolicy.mutateAsync(policy._id)
+              : undefined
+          }
+          policies={policies}
+          onOpen={(id) => navigate(`/policies/${encodeURIComponent(id)}`)}
+          onEdit={
+            canManage
+              ? (policy) => {
+                  setEditing(policy);
+                  setForm({
+                    ...policy,
+                    thresholdSeconds: String(policy.thresholdSeconds),
+                    requiredSuccessPercentage: String(
+                      policy.requiredSuccessPercentage,
+                    ),
+                    evaluationWindowMinutes: String(
+                      policy.evaluationWindowMinutes,
+                    ),
+                    minimumSampleCount: String(policy.minimumSampleCount),
+                  });
+                  setCreateOpen(true);
+                }
+              : undefined
+          }
+        />
+      )}
     </Page>
   );
 }
