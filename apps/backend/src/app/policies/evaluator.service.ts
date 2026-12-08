@@ -12,6 +12,7 @@ import { evaluatePolicy, EvaluationPolicy } from './policy-evaluator';
 import { Policy } from './policy.schema';
 import { latencyBuckets } from '@e2e-monitor/entities';
 import { PolicyHistoryQueryDto } from './policy.dto';
+import { PolicyNotificationsService } from './policy-notifications.service';
 
 const EVALUATION_INTERVAL_MS = 30_000;
 const MAX_HISTORY = 240;
@@ -30,6 +31,7 @@ export class EvaluatorService
     @InjectModel(PolicyEvaluation.name, 'MessageTrackingDb')
     private readonly evaluations: Model<PolicyEvaluation>,
     private readonly capture: CaptureService,
+    private readonly notifications: PolicyNotificationsService,
   ) {}
 
   onApplicationBootstrap() {
@@ -86,6 +88,13 @@ export class EvaluatorService
       evaluatedAt,
       result: { ...result, policyUpdatedAt: policy.updatedAt?.toISOString() },
     });
+    try {
+      await this.notifications.record(policy, result.status, evaluatedAt);
+    } catch {
+      this.logger.error(
+        `Policy notification update failed for ${String(policy._id)}`,
+      );
+    }
     return result;
   }
 
@@ -105,9 +114,12 @@ export class EvaluatorService
   async analyzeRange(
     policy: EvaluationPolicy & { _id: unknown; name?: string },
     minutes: number,
-    evidence?: Pick<PolicyHistoryQueryDto, 'evidencePage' | 'evidenceSearch'>,
+    evidence?: Pick<
+      PolicyHistoryQueryDto,
+      'evidencePage' | 'evidenceSearch' | 'outcome' | 'at'
+    >,
   ) {
-    const now = new Date();
+    const now = evidence?.at ? new Date(evidence.at) : new Date();
     const from = new Date(now.getTime() - minutes * 60_000);
     const captures = await this.capture.statesInRange(
       policy.namespace ?? '',
@@ -128,13 +140,19 @@ export class EvaluatorService
 
     const { messages, ...summary } = result;
     const search = evidence.evidenceSearch?.trim().toLowerCase();
-    const matching = search
-      ? messages.filter(
-          (message) =>
-            message.messageId.toLowerCase().includes(search) ||
-            message.detailId.includes(search),
-        )
-      : messages;
+    const { outcome } = evidence;
+    const matching = messages.filter((message) => {
+      const matchesOutcome =
+        outcome === 'missed'
+          ? message.outcome === 'late' || message.outcome === 'missing'
+          : !outcome || outcome === message.outcome;
+      return (
+        matchesOutcome &&
+        (!search ||
+          message.messageId.toLowerCase().includes(search) ||
+          message.detailId.includes(search))
+      );
+    });
     matching.sort(
       (a, b) =>
         Date.parse(b.sentAt) - Date.parse(a.sentAt) ||

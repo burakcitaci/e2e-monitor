@@ -1,5 +1,17 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 
+export interface PolicyNotificationState {
+  policyUpdatedAt: string | null;
+  evaluatedAt: Date;
+  status: 'pass' | 'fail';
+}
+
+export interface PolicyNotification {
+  kind: 'breached' | 'recovered';
+  evaluatedAt: Date;
+  windowMinutes: number;
+}
+
 @Schema({ collection: 'Policies', timestamps: true })
 export class Policy {
   updatedAt?: Date;
@@ -19,6 +31,12 @@ export class Policy {
   @Prop({ default: 1, min: 1 }) minimumSampleCount!: number;
   @Prop({ default: true }) enabled!: boolean;
   @Prop({ default: Date.now }) effectiveFrom!: Date;
+  @Prop({ type: Object, select: false })
+  notificationState?: PolicyNotificationState;
+  @Prop({ type: [Object], select: false, default: undefined })
+  notifications?: PolicyNotification[];
+  @Prop({ type: Date, select: false }) lastNotificationAt?: Date;
 }
 
 export const PolicySchema = SchemaFactory.createForClass(Policy);
+PolicySchema.index({ lastNotificationAt: -1 }, { sparse: true });

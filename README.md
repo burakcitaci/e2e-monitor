@@ -94,15 +94,15 @@ waits for container startup/available health checks, which do not guarantee Azur
 management readiness. If provisioning initially fails, check the logs and retry
 after the emulator finishes initializing.
 
-| Command | Purpose |
-| --- | --- |
-| `node manage.cjs install` | Install/update locked dependencies; preserve `.env` |
-| `node manage.cjs start` | Start MongoDB, API, and monitor |
-| `node manage.cjs start --all` | Start all broker dependencies, API, and monitor |
-| `node manage.cjs stop` | Stop Compose services while preserving data |
-| `node manage.cjs status` | Show running and stopped Compose containers |
-| `node manage.cjs logs` | Follow container logs; press Ctrl+C to exit |
-| `node manage.cjs help` | Show usage |
+| Command                       | Purpose                                             |
+| ----------------------------- | --------------------------------------------------- |
+| `node manage.cjs install`     | Install/update locked dependencies; preserve `.env` |
+| `node manage.cjs start`       | Start MongoDB, API, and monitor                     |
+| `node manage.cjs start --all` | Start all broker dependencies, API, and monitor     |
+| `node manage.cjs stop`        | Stop Compose services while preserving data         |
+| `node manage.cjs status`      | Show running and stopped Compose containers         |
+| `node manage.cjs logs`        | Follow container logs; press Ctrl+C to exit         |
+| `node manage.cjs help`        | Show usage                                          |
 
 Press **Ctrl+C** in the start terminal to stop the API and UI, then run
 `node manage.cjs stop` to stop the containers. API/UI logs appear in the start
@@ -223,7 +223,18 @@ history in MongoDB. Delivery latency measures send to receive, independently of
 handler completion. Messages still within their delivery deadline are pending;
 overdue messages without a matching receive report count as missing.
 Policy evidence shows the latest matching send and receive reports and supports
-paging and message ID search. Administrators can trigger a fresh evaluation.
+paging and message ID search. Select Late or Missing to filter the evidence.
+The URL retains the range, outcome, and search, and the table places each
+expected deadline beside the reported receive time. Administrators can trigger
+a fresh evaluation.
+
+The header bell shows recent in-app policy breaches and recoveries. A policy
+records one breach when it first fails or changes from passing to failing. It
+records one recovery when it passes again. Disabled and inconclusive evaluations
+leave the last conclusive status in place. A policy edit starts a new baseline.
+Notification links open filtered evidence for a supported time range ending at
+the evaluation time. Historical evidence uses the current policy and reporting
+data. The feed shows the latest 30 notifications.
 
 Policy details support the last 15 or 30 minutes, 1 or 4 hours, 1 day, 1 week,
 and 30 days. Historical analysis applies the current policy rules to messages
@@ -298,6 +309,10 @@ The .NET example builds independently with `dotnet build examples/servicebus-csh
 isolated API on port 3017 and a temporary database, verifies actual queue/topic
 creation, Azure subscriptions, MongoDB records, and idempotent retries, then removes
 only its own test resources. It does not test message delivery or consume application subscriptions.
+
+The **Live broker smoke tests** GitHub Actions workflow runs both live suites
+nightly at 03:17 Europe/Berlin and supports manual dispatch. The runner starts
+the Compose services and removes its test containers and volumes afterward.
 
 ## Codebase graph
 

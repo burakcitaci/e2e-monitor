@@ -5,6 +5,7 @@ import type {
   ChatMode,
   ChatReply,
   ChatTurn,
+  PolicyEvidenceOutcome,
   SavedChat,
   SavedChatTurn,
 } from '@e2e-monitor/entities';
@@ -27,11 +28,17 @@ import {
   policyResponseSchema,
   policyEvaluationSchema,
   policyDetailSchema,
+  policyNotificationSchema,
   Policy,
   messageSummariesSchema,
   monitorSessionSchema,
   brokerVerificationSchema,
 } from './schemas';
+
+export interface PolicyEvidenceFilters {
+  outcome?: PolicyEvidenceOutcome;
+  at?: string;
+}
 
 // API Response types
 type ApiResponse<T> = {
@@ -171,11 +178,14 @@ class ApiClient {
     evidencePage = 1,
     evidenceSearch = '',
     signal?: AbortSignal,
+    filters?: PolicyEvidenceFilters,
   ) {
     const params = new URLSearchParams();
     if (minutes) params.set('minutes', String(minutes));
     if (evidencePage !== 1) params.set('evidencePage', String(evidencePage));
     if (evidenceSearch) params.set('evidenceSearch', evidenceSearch);
+    if (filters?.outcome) params.set('outcome', filters.outcome);
+    if (filters?.at) params.set('at', filters.at);
     const response = await this.request(
       `/policies/${encodeURIComponent(id)}${params.size ? `?${params}` : ''}`,
       signal
@@ -184,6 +194,16 @@ class ApiClient {
       apiResponseSchema(policyDetailSchema),
     );
     return (response as ApiResponse<z.infer<typeof policyDetailSchema>>).data;
+  }
+
+  getPolicyNotifications(signal: AbortSignal) {
+    return this.requestData(
+      '/policy-notifications',
+      z.array(policyNotificationSchema),
+      {
+        signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+      },
+    );
   }
 
   async evaluatePolicy(id: string) {

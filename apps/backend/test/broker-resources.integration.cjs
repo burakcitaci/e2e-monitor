@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { spawn } = require('node:child_process');
+const { get } = require('node:http');
 const { resolve } = require('node:path');
 const mongoose = require('mongoose');
 const { ServiceBusAdministrationClient } = require('@azure/service-bus');
@@ -176,14 +177,25 @@ async function verifyMessaging(
   );
 }
 
+function isHealthy(url) {
+  return new Promise((resolveHealth) => {
+    const request = get(url, (response) => {
+      response.resume();
+      resolveHealth(response.statusCode === 200);
+    });
+    const timeout = setTimeout(() => {
+      request.destroy();
+      resolveHealth(false);
+    }, 1000);
+    request.once('error', () => resolveHealth(false));
+    request.once('close', () => clearTimeout(timeout));
+  });
+}
+
 async function waitForHealth(url, label, checkProcess) {
   for (let attempt = 0; attempt < 60; attempt++) {
     checkProcess?.();
-    try {
-      if ((await fetch(url, { signal: AbortSignal.timeout(1000) })).ok) return;
-    } catch {
-      // The service may not have bound its port yet.
-    }
+    if (await isHealthy(url)) return;
     await new Promise((done) => setTimeout(done, 500));
   }
   throw new Error(`${label} did not become ready at ${url}`);
@@ -245,6 +257,76 @@ async function assertPolicyWrites(base, db) {
   );
 }
 
+async function assertPolicyNotifications(base, db) {
+  const evaluatedBefore = new Date(Date.now() - 10_000);
+  const occurredAt = new Date(Date.now() - 3_000).toISOString();
+  const destination = 'policy-notification-topic';
+  const subscription = 'consumer';
+  const { insertedId } = await db.collection('Policies').insertOne({
+    name: 'Notification smoke',
+    provider: 'azure',
+    namespace: 'local',
+    sourceService: 'publisher',
+    destinationService: 'receiver',
+    destination,
+    subscription,
+    thresholdSeconds: 1,
+    evaluationWindowMinutes: 30,
+    requiredSuccessPercentage: 95,
+    minimumSampleCount: 1,
+    effectiveFrom: evaluatedBefore,
+    updatedAt: evaluatedBefore,
+    enabled: true,
+  });
+  const captures = db.collection('CapturedMessages');
+  await captures.insertOne({
+    _id: 'notification-smoke',
+    state: {
+      namespace: 'local',
+      destination,
+      messageId: 'notification-smoke',
+      sent: { service: 'publisher', occurredAt },
+      deliveries: [],
+    },
+  });
+  async function evaluate() {
+    const response = await fetch(`${base}/policies/${insertedId}/evaluate`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(10000),
+    });
+    assert(response.ok);
+    return (await response.json()).data;
+  }
+  assert.equal((await evaluate()).status, 'fail');
+  assert.equal((await evaluate()).status, 'fail');
+  await captures.updateOne(
+    { _id: 'notification-smoke' },
+    {
+      $set: {
+        'state.deliveries': [
+          {
+            service: 'receiver',
+            subscription,
+            receivedAt: occurredAt,
+          },
+        ],
+      },
+    },
+  );
+  assert.equal((await evaluate()).status, 'pass');
+  assert.equal((await evaluate()).status, 'pass');
+  const response = await fetch(`${base}/policy-notifications`, {
+    signal: AbortSignal.timeout(10000),
+  });
+  assert(response.ok);
+  const { data } = await response.json();
+  assert.deepEqual(
+    data.map(({ kind }) => kind),
+    ['recovered', 'breached'],
+  );
+  console.log('PASS policy notifications: one breach and one recovery');
+}
+
 async function main() {
   const id = randomUUID().replaceAll('-', '');
   const database = `e2e_broker_smoke_${id}`;
@@ -304,6 +386,7 @@ async function main() {
       .createConnection(uri, { dbName: database, authSource: 'admin' })
       .asPromise();
     await assertPolicyWrites(base, db);
+    await assertPolicyNotifications(base, db);
     for (const [provider, type] of [
       ['azure', 'queue'],
       ['azure', 'topic'],
@@ -513,7 +596,18 @@ async function main() {
       'Failed to clean up temporary smoke resources',
     );
 }
-main().catch((error) => {
-  console.error(error.message);
-  process.exitCode = 1;
+let finished = false;
+process.once('beforeExit', () => {
+  if (!finished) {
+    console.error('Live broker smoke test exited before completing its checks');
+    process.exitCode = 1;
+  }
 });
+void main()
+  .catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  })
+  .finally(() => {
+    finished = true;
+  });

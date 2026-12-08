@@ -1,12 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiClient } from '../../../lib/api-client';
+import { apiClient, type PolicyEvidenceFilters } from '../../../lib/api-client';
 import type { Policy } from '../../../lib/schemas';
 
 export const policyKeys = {
   all: ['policies'] as const,
   list: ['policies', 'list'] as const,
-  detail: (id: string, minutes: number, page = 1, search = '') =>
-    ['policies', 'detail', id, minutes, page, search] as const,
+  detail: (
+    id: string,
+    minutes: number,
+    page = 1,
+    search = '',
+    filters?: PolicyEvidenceFilters,
+  ) => ['policies', 'detail', id, minutes, page, search, filters] as const,
+  notifications: ['policies', 'notifications'] as const,
 };
 
 export function usePolicies() {
@@ -22,12 +28,23 @@ export function usePolicyDetail(
   minutes: number,
   page = 1,
   search = '',
+  filters?: PolicyEvidenceFilters,
 ) {
   return useQuery({
-    queryKey: policyKeys.detail(id, minutes, page, search),
+    queryKey: policyKeys.detail(id, minutes, page, search, filters),
     queryFn: ({ signal }) =>
-      apiClient.getPolicy(id, minutes, page, search, signal),
+      filters
+        ? apiClient.getPolicy(id, minutes, page, search, signal, filters)
+        : apiClient.getPolicy(id, minutes, page, search, signal),
     enabled: Boolean(id),
+    refetchInterval: 30_000,
+  });
+}
+
+export function usePolicyNotifications() {
+  return useQuery({
+    queryKey: policyKeys.notifications,
+    queryFn: ({ signal }) => apiClient.getPolicyNotifications(signal),
     refetchInterval: 30_000,
   });
 }

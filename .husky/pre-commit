@@ -1,17 +1,42 @@
 #!/bin/sh
 
-# uv installs Graphify into ~/.local/bin; GUI Git clients (Fork, Tower,
-# GitKraken, IDE integrations) often don't inherit the shell PATH, so we
-# add it explicitly. Without this the hook would fail silently there.
+# GUI Git clients may omit uv's executable directory from PATH.
 export PATH="$HOME/.local/bin:$PATH"
 
 # Check staged files before running the graph refresh.
 sh "$(dirname "$0")/check-staged-file-size" || exit 1
 
+# Use the installed Python module when a Windows launcher cannot run.
+is_graphify_python() {
+  [ -x "$1" ] && "$1" -c 'from importlib.util import find_spec; raise SystemExit(find_spec("graphify.__main__") is None)' >/dev/null 2>&1
+}
+
+graphify_python=''
+if [ -r graphify-out/.graphify_python ]; then
+  graphify_python=$(tr -d '\r\n' < graphify-out/.graphify_python)
+fi
+if ! is_graphify_python "$graphify_python"; then
+  graphify_python=''
+  if [ -n "${APPDATA:-}" ]; then
+    uv_python="$(printf '%s' "$APPDATA" | tr '\\' '/')/uv/tools/graphifyy/Scripts/python.exe"
+    if is_graphify_python "$uv_python"; then
+      graphify_python=$uv_python
+    fi
+  fi
+fi
+
+run_graphify() {
+  if [ -n "$graphify_python" ]; then
+    "$graphify_python" -m graphify "$@"
+  else
+    graphify "$@"
+  fi
+}
+
 # Re-extract only the code files that changed since the last run.
 # - Incremental, so it stays fast enough for a commit hook.
 # - Uses local tree-sitter AST parsing: no LLM, no API calls, no cost.
-graphify update . || exit 1
+run_graphify update . || exit 1
 
 # Rebuild communities (clusters) and the report from the updated graph.
 # - --no-label skips LLM-based community naming, so the hook stays
@@ -19,4 +44,4 @@ graphify update . || exit 1
 # - Run `graphify label` manually when you want readable names.
 # - --no-viz avoids regenerating graph.html on every commit; use
 #   `graphify cluster-only . --no-label` when you explicitly need the visual.
-graphify cluster-only . --no-label --no-viz
+run_graphify cluster-only . --no-label --no-viz

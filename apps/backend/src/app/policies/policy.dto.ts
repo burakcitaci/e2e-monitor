@@ -2,19 +2,26 @@ import { Type } from 'class-transformer';
 import {
   IsBoolean,
   IsIn,
+  IsISO8601,
   IsInt,
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
 } from 'class-validator';
+import {
+  policyEvidenceOutcomes,
+  policyHistoryRanges,
+  type PolicyEvidenceOutcome,
+} from '@e2e-monitor/entities';
 
 export class PolicyHistoryQueryDto {
   @IsOptional()
   @Type(() => Number)
-  @IsIn([15, 30, 60, 240, 1440, 10080, 43200])
+  @IsIn(policyHistoryRanges)
   minutes?: number;
 
   @IsOptional()
@@ -28,6 +35,15 @@ export class PolicyHistoryQueryDto {
   @IsString()
   @MaxLength(256)
   evidenceSearch?: string;
+
+  @IsOptional()
+  @IsIn(policyEvidenceOutcomes)
+  outcome?: PolicyEvidenceOutcome;
+
+  @IsOptional()
+  @IsISO8601({ strict: true, strictSeparator: true })
+  @Matches(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/)
+  at?: string;
 }
 
 export class CreatePolicyDto {

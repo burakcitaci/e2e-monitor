@@ -5,6 +5,7 @@ import { ModeToggle } from '../common/mode-toggle';
 import { pageTitle } from '../../lib/navigation';
 import { useMonitorAccess } from '../../lib/monitor-access';
 import { Button } from '../ui/button';
+import { PolicyNotifications } from '../../features/policies/components/PolicyNotifications';
 
 export function SiteHeader() {
   const { pathname } = useLocation();
@@ -24,6 +25,7 @@ export function SiteHeader() {
           </div>
         </div>
         <div className="ml-auto flex items-center gap-2">
+          <PolicyNotifications />
           {signOut && (
             <Button size="sm" variant="ghost" onClick={signOut}>
               Sign out

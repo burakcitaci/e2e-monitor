@@ -1,6 +1,10 @@
 import React from 'react';
 import { Clock3 } from 'lucide-react';
-import { useParams } from 'react-router';
+import { useLocation, useParams, useSearchParams } from 'react-router';
+import {
+  policyEvidenceOutcomes,
+  policyHistoryRanges,
+} from '@e2e-monitor/entities';
 import { PolicyEvidence } from './components/PolicyEvidence';
 import { PolicyLatencyChart } from './components/PolicyLatencyChart';
 import { DetailPage, DetailStat } from '../../components/common/DetailPage';
@@ -15,9 +19,28 @@ import { PolicyTestCard } from './components/PolicyTestCard';
 
 export default function PolicyDetail() {
   const { id = '' } = useParams();
-  const [minutes, setMinutes] = React.useState(30);
-  const [page, setPage] = React.useState(1);
-  const [search, setSearch] = React.useState('');
+  const { hash } = useLocation();
+  const [params, setParams] = useSearchParams();
+  const minutes =
+    policyHistoryRanges.find(
+      (range) => range === Number(params.get('minutes')),
+    ) ?? 30;
+  const requestedPage = Number(params.get('page'));
+  const page =
+    Number.isInteger(requestedPage) &&
+    requestedPage >= 1 &&
+    requestedPage <= 100000
+      ? requestedPage
+      : 1;
+  const search = params.get('search')?.trim().slice(0, 256) ?? '';
+  const outcome = policyEvidenceOutcomes.find(
+    (value) => value === params.get('outcome'),
+  );
+  const timestamp = Date.parse(params.get('at') ?? '');
+  const at = Number.isFinite(timestamp)
+    ? new Date(timestamp).toISOString()
+    : undefined;
+  const filters = outcome || at ? { outcome, at } : undefined;
   const { canManage } = useMonitorAccess();
   const evaluate = useEvaluatePolicy(id);
   const {
@@ -25,7 +48,23 @@ export default function PolicyDetail() {
     error,
     refetch,
     isFetching,
-  } = usePolicyDetail(id, minutes, page, search);
+  } = usePolicyDetail(id, minutes, page, search, filters);
+
+  const hasEvidence = Boolean(detail?.analysis);
+  React.useEffect(() => {
+    if (hasEvidence && hash === '#policy-evidence') {
+      document.getElementById('policy-evidence')?.focus();
+    }
+  }, [hasEvidence, hash, id]);
+
+  function updateParams(values: Record<string, string | number | undefined>) {
+    const next = new URLSearchParams(params);
+    for (const [key, value] of Object.entries(values)) {
+      if (value) next.set(key, String(value));
+      else next.delete(key);
+    }
+    setParams(next);
+  }
 
   if (!detail) {
     return (
@@ -111,15 +150,26 @@ export default function PolicyDetail() {
       )}
       <PolicyHistoryControls
         minutes={minutes}
-        onMinutesChange={(value) => {
-          setMinutes(value);
-          setPage(1);
-        }}
+        onMinutesChange={(value) =>
+          updateParams({ minutes: value, page: undefined })
+        }
         pending={isFetching}
         onRefresh={() => void refetch()}
         windowMinutes={policy.evaluationWindowMinutes}
         analysis={analysis}
       />
+      {at && (
+        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          Evidence window ending {new Date(at).toLocaleString()}
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => updateParams({ at: undefined, page: undefined })}
+          >
+            Return to live range
+          </Button>
+        </div>
+      )}
       {analysis ? (
         <>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -137,12 +187,17 @@ export default function PolicyDetail() {
             policy={policy}
             evaluation={analysis}
             page={page}
-            onPageChange={setPage}
+            onPageChange={(value) =>
+              updateParams({ page: value === 1 ? undefined : value })
+            }
             search={search}
-            onSearch={(value) => {
-              setSearch(value);
-              setPage(1);
-            }}
+            onSearch={(value) =>
+              updateParams({ search: value, page: undefined })
+            }
+            outcome={outcome}
+            onOutcomeChange={(value) =>
+              updateParams({ outcome: value, page: undefined })
+            }
           />
         </>
       ) : (

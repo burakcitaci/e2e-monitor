@@ -120,6 +120,7 @@ const policyEvidenceItemsSchema = z.array(
     messageId: z.string(),
     detailId: z.string(),
     sentAt: z.string(),
+    deadlineAt: z.string().nullish(),
     receivedAt: z.string().optional(),
     latencySeconds: z.number().nullable(),
     outcome: z.enum(['pending', 'passed', 'late', 'missing']),
@@ -204,6 +205,14 @@ export const policyDetailSchema = z.object({
 });
 export type Policy = z.infer<typeof policySchema>;
 export type PolicyDetail = z.infer<typeof policyDetailSchema>;
+
+export const policyNotificationSchema = z.object({
+  policyId: z.string(),
+  policyName: z.string(),
+  kind: z.enum(['breached', 'recovered']),
+  evaluatedAt: z.iso.datetime(),
+  windowMinutes: z.number(),
+});
 
 // API response types - handle both wrapped and unwrapped responses
 // Try wrapped format first (what backend returns), then fallback to array

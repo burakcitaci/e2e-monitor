@@ -1,5 +1,112 @@
 import { expect, test } from './monitor-api.fixture';
 
+test('links notifications to anchored evidence and shares outcome filters', async ({
+  page,
+}) => {
+  const evaluatedAt = '2026-12-08T10:00:00.000Z';
+  const policy = {
+    _id: 'incident',
+    name: 'Checkout deliveries',
+    namespace: 'local',
+    sourceService: 'checkout',
+    destinationService: 'orders',
+    destination: 'events',
+    subscription: 'orders',
+    thresholdSeconds: 1,
+    evaluationWindowMinutes: 45,
+    requiredSuccessPercentage: 95,
+    minimumSampleCount: 1,
+    enabled: true,
+    effectiveFrom: '2026-12-07T10:00:00.000Z',
+  };
+  await page.route('**/api/v1/policy-notifications', (route) =>
+    route.fulfill({
+      json: {
+        success: true,
+        data: [
+          {
+            policyId: policy._id,
+            policyName: policy.name,
+            kind: 'breached',
+            evaluatedAt,
+            windowMinutes: 45,
+          },
+        ],
+      },
+    }),
+  );
+  await page.route('**/api/v1/policies/incident?*', (route) => {
+    const outcome = new URL(route.request().url()).searchParams.get('outcome');
+    const messages = ['late', 'missing', 'passed'].map((value) => ({
+      messageId: `${value}-message`,
+      detailId: value,
+      outcome: value,
+      sentAt: '2026-12-08T09:59:54.000Z',
+      deadlineAt: '2026-12-08T09:59:55.000Z',
+      receivedAt: value === 'missing' ? undefined : '2026-12-08T09:59:56.000Z',
+      latencySeconds: value === 'missing' ? null : 2,
+    }));
+    const items = messages.filter((row) =>
+      outcome === 'missed'
+        ? row.outcome !== 'passed'
+        : !outcome || row.outcome === outcome,
+    );
+    const analysis = {
+      policyId: policy._id,
+      evaluatedAt,
+      thresholdSeconds: 1,
+      requiredSuccessPercentage: 95,
+      status: 'fail',
+      counts: {
+        total: 3,
+        eligible: 3,
+        pending: 0,
+        passed: 1,
+        late: 1,
+        missing: 1,
+      },
+      successPercentage: 33.3,
+      p95Seconds: 2,
+      from: '2026-12-08T09:00:00.000Z',
+      to: evaluatedAt,
+      messages,
+      evidence: { items, total: items.length, size: 25 },
+    };
+    return route.fulfill({
+      json: { success: true, data: { policy, analysis, evaluations: [] } },
+    });
+  });
+
+  await page.goto('/');
+  await page
+    .getByRole('button', { name: 'Policy notifications, 1 unread' })
+    .click();
+  await page
+    .getByRole('link', { name: /Checkout deliveries.*Policy breached/ })
+    .click();
+  await expect(page).toHaveURL(
+    /minutes=60.*at=.*outcome=missed#policy-evidence/,
+  );
+  await expect(
+    page.getByRole('columnheader', { name: 'Expected by' }),
+  ).toBeVisible();
+  await expect(page.getByRole('link', { name: 'late-message' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'passed-message' })).toHaveCount(
+    0,
+  );
+
+  await page.getByRole('button', { name: 'Missing 1', exact: true }).click();
+  await expect(page).toHaveURL(/outcome=missing/);
+  await page.reload();
+  await expect(
+    page.getByRole('button', { name: 'Missing 1', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await expect(
+    page.getByRole('link', { name: 'missing-message' }),
+  ).toBeVisible();
+  await expect(page.getByRole('link', { name: 'late-message' })).toHaveCount(0);
+});
+
 test('time range reloads the policy chart and evidence from the same analysis', async ({
   page,
 }) => {

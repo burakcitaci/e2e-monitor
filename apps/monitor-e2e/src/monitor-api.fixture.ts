@@ -1,9 +1,10 @@
 import { test as base } from '@playwright/test';
 
 export { expect } from '@playwright/test';
-export const monitorApiExceptAccess = /\/api\/v1\/(?!access$)/;
+export const monitorApiExceptAccess =
+  /\/api\/v1\/(?!(?:access|policy-notifications)$)/;
 export const otherMonitorApi =
-  /\/api\/v1\/(?!(?:access|tracked-messages\/tracking\/summary)(?:\?|$))/;
+  /\/api\/v1\/(?!(?:access|policy-notifications|tracked-messages\/tracking\/summary)(?:\?|$))/;
 
 export const test = base.extend<{ mockLocalAccess: void }>({
   mockLocalAccess: [
@@ -12,6 +13,9 @@ export const test = base.extend<{ mockLocalAccess: void }>({
         route.fulfill({
           json: { success: true, data: { shared: false, role: 'admin' } },
         }),
+      );
+      await page.route('**/api/v1/policy-notifications', (route) =>
+        route.fulfill({ json: { success: true, data: [] } }),
       );
       await page.route(
         '**/api/v1/tracked-messages/tracking/summary?*',

@@ -51,14 +51,18 @@ export function evaluatePolicy(
         item.subscription === policy.subscription &&
         item.service === policy.destinationService,
     );
-    const receivedAt = delivery?.receivedAt
+    const reportedAt = delivery?.receivedAt
       ? Date.parse(delivery.receivedAt)
       : undefined;
     if (
-      receivedAt !== undefined &&
-      (!Number.isFinite(receivedAt) || receivedAt < sentAt)
+      reportedAt !== undefined &&
+      (!Number.isFinite(reportedAt) || reportedAt < sentAt)
     )
       return [];
+    const receivedAt =
+      reportedAt !== undefined && reportedAt <= evaluatedAt
+        ? reportedAt
+        : undefined;
     const latencySeconds =
       receivedAt !== undefined ? (receivedAt - sentAt) / 1000 : null;
     let outcome: PolicyOutcome;
@@ -72,7 +76,8 @@ export function evaluatePolicy(
         messageId: state.messageId,
         detailId: id,
         sentAt: state.sent.occurredAt,
-        receivedAt: delivery?.receivedAt,
+        deadlineAt: new Date(deadline).toJSON(),
+        receivedAt: receivedAt === undefined ? undefined : delivery?.receivedAt,
         latencySeconds,
         outcome,
       },

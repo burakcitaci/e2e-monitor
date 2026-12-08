@@ -1,5 +1,6 @@
 import { Link, useNavigate } from 'react-router';
 import type { ColumnDef } from '@tanstack/react-table';
+import type { PolicyEvidenceOutcome } from '@e2e-monitor/entities';
 import type { Policy, PolicyEvaluation } from '../../../lib/schemas';
 import { Badge } from '../../../components/ui/badge';
 import {
@@ -13,6 +14,15 @@ import { Input } from '../../../components/ui/input';
 type EvidenceMessage = PolicyEvaluation['messages'][number];
 const detailPath = (message: EvidenceMessage) =>
   `/messages/${encodeURIComponent(message.detailId)}`;
+
+const evidenceTime = new Intl.DateTimeFormat(undefined, {
+  year: 'numeric',
+  month: 'numeric',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+  second: '2-digit',
+});
 
 const columns: ColumnDef<EvidenceMessage>[] = [
   {
@@ -63,15 +73,42 @@ const columns: ColumnDef<EvidenceMessage>[] = [
     ),
   },
   {
+    accessorKey: 'deadlineAt',
+    header: ({ column }) => (
+      <DataTableColumnHeader column={column} title="Expected by" />
+    ),
+    cell: ({ row }) => (
+      <span className="whitespace-nowrap text-muted-foreground">
+        {row.original.deadlineAt ? (
+          <time
+            dateTime={row.original.deadlineAt}
+            title={row.original.deadlineAt}
+          >
+            {evidenceTime.format(new Date(row.original.deadlineAt))}
+          </time>
+        ) : (
+          '—'
+        )}
+      </span>
+    ),
+  },
+  {
     accessorKey: 'receivedAt',
     header: ({ column }) => (
       <DataTableColumnHeader column={column} title="Received At" />
     ),
     cell: ({ row }) => (
       <span className="whitespace-nowrap text-muted-foreground">
-        {row.original.receivedAt
-          ? new Date(row.original.receivedAt).toLocaleString()
-          : 'Not reported'}
+        {row.original.receivedAt ? (
+          <time
+            dateTime={row.original.receivedAt}
+            title={row.original.receivedAt}
+          >
+            {evidenceTime.format(new Date(row.original.receivedAt))}
+          </time>
+        ) : (
+          'Not reported'
+        )}
       </span>
     ),
   },
@@ -94,6 +131,8 @@ export function PolicyEvidence({
   onPageChange,
   search,
   onSearch,
+  outcome,
+  onOutcomeChange,
 }: {
   policy: Policy;
   evaluation: PolicyEvaluation;
@@ -101,8 +140,18 @@ export function PolicyEvidence({
   onPageChange: (page: number) => void;
   search: string;
   onSearch: (value: string) => void;
+  outcome?: PolicyEvidenceOutcome;
+  onOutcomeChange: (value?: PolicyEvidenceOutcome) => void;
 }) {
   const navigate = useNavigate();
+  const { total, late, missing, passed } = evaluation.counts;
+  const filters = [
+    { value: undefined, label: 'All', count: total },
+    { value: 'late', label: 'Late', count: late },
+    { value: 'missing', label: 'Missing', count: missing },
+    { value: 'missed', label: 'Missed deadline', count: late + missing },
+    { value: 'passed', label: 'Passed', count: passed },
+  ] as const;
   return (
     <PageSection
       title={`Evidence for ${policy.name}`}
@@ -115,6 +164,26 @@ export function PolicyEvidence({
         </>
       }
     >
+      <div
+        id="policy-evidence"
+        tabIndex={-1}
+        role="group"
+        aria-label="Evidence outcome"
+        className="flex scroll-mt-20 flex-wrap gap-2"
+      >
+        {filters.map(({ value, label, count }) => (
+          <Button
+            key={label}
+            type="button"
+            size="sm"
+            variant={outcome === value ? 'secondary' : 'outline'}
+            aria-pressed={outcome === value}
+            onClick={() => onOutcomeChange(value)}
+          >
+            {label} <span className="tabular-nums">{count}</span>
+          </Button>
+        ))}
+      </div>
       {evaluation.freshness && (
         <p className="text-xs text-muted-foreground">
           Latest matching send{' '}
@@ -168,8 +237,8 @@ export function PolicyEvidence({
         data={evaluation.evidence?.items ?? evaluation.messages}
         paginate={!evaluation.evidence}
         emptyMessage={
-          search
-            ? 'No evidence matches this message ID.'
+          search || outcome
+            ? 'No evidence matches these filters.'
             : 'No matching messages in this range.'
         }
         searchKey={evaluation.evidence ? undefined : 'messageId'}

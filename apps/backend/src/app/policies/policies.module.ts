@@ -9,6 +9,8 @@ import {
   PolicyEvaluationSchema,
 } from './policy-evaluation.schema';
 import { EvaluatorService } from './evaluator.service';
+import { PolicyNotificationsController } from './policy-notifications.controller';
+import { PolicyNotificationsService } from './policy-notifications.service';
 
 @Module({
   imports: [
@@ -21,7 +23,7 @@ import { EvaluatorService } from './evaluator.service';
       'MessageTrackingDb',
     ),
   ],
-  controllers: [PoliciesController],
-  providers: [PoliciesService, EvaluatorService],
+  controllers: [PoliciesController, PolicyNotificationsController],
+  providers: [PoliciesService, EvaluatorService, PolicyNotificationsService],
 })
 export class PoliciesModule {}
