@@ -9,11 +9,11 @@
 
 ## Graphify (Code Intelligence)
 
-- Use the existing graph once at the start of a coherent code investigation or refactoring task to locate relevant symbols and dependencies. Reuse that context throughout the task; do not repeat queries for each follow-up, file read, edit, or test.
-- Skip a ceremonial query when the current task has already established the relevant files and relationships. Re-query only for a new dependency question, a scope change, or evidence that the graph is stale or incomplete.
+- Before editing for each implementation, refresh the local graph with `graphify update .` and run a focused query for the relevant symbol or relationship. Use the result to locate the affected code, callers, and tests, then verify key findings against the source.
+- After the final edit, refresh the graph again and query the affected symbol or relationship to verify it. Complete both steps before reporting the implementation complete. Reuse the graph findings during the task and query again for new dependency questions.
 - Start with an exact symbol and `graphify query "<symbol>" --budget 300`. Prefer `graphify path "<A>" "<B>"` for connections and `graphify explain "<symbol>"` for a focused concept. Narrow noisy queries before increasing their budget; never request a whole traversal just because output was truncated.
 - After navigation, read only relevant source sections and use targeted `rg` searches for implementation details. Avoid dumping whole files, the raw graph, reports, vocabulary lists, or saved conversations into context. Read architecture reports only for an architecture task that needs them.
-- Keep the Husky pre-commit hook. It checks staged file sizes with its existing exclusions, runs `graphify update .`, then runs `graphify cluster-only . --no-label --no-viz`. These Graphify commands use local analysis. Run `yarn graph:update` manually only when structural changes must be indexed to answer a concrete question.
+- Keep the Husky pre-commit hook. It checks staged file sizes with its existing exclusions, runs `graphify update .`, then runs `graphify cluster-only . --no-label --no-viz`. The hook also uses local analysis. If the Graphify launcher cannot run, use the installed interpreter recorded in `graphify-out/.graphify_python` and pass the same arguments to `python -m graphify`.
 - The installed CLI's `graphify update .` is code-only and preserves existing semantic content. It does not accept `--code-only`. Do not run semantic extraction or LLM labeling as routine maintenance.
 - When a graph query produces a reusable finding, save a concise note with symbols, source references, conclusion, and outcome (`useful`, `dead_end`, or `corrected`). Target 150 words or fewer; never save full prompts, transcripts, source dumps, or tool logs. Inspect only relevant notes or short lessons on later tasks.
 - Treat `graphify-out/` as ignored local output. Do not stage graphs, reports, memory, caches, or backups unless explicitly requested. Keep dependency and generated-output folders excluded from indexing.
@@ -104,6 +104,6 @@ No root `src/`; source folders are scoped to workspace projects.
 
 ## Quality gates and definition of done
 
-- Run `yarn verify` for workspace lint (including Nx module boundaries), strict type checking, the standard test targets, and builds. Run the changed-file Prettier check and `git diff --check`. Run the additional browser, live integration, or tooling checks relevant to the change.
+- Run `yarn verify` for workspace lint (including Nx module boundaries), strict type checking, the standard test targets, and builds. Run the changed-file Prettier check and `git diff --check`. Complete the Graphify refresh and query required after implementation. Run the additional browser, live integration, or tooling checks relevant to the change.
 - Review the diff for public contract compatibility, dependency direction and cycles, simpler control flow, duplicated rules, security and error paths, and regressions. Use the existing lockfile and tooling. Evaluate dependency and security checks relevant to changed packages or trust boundaries without inventing blanket metric thresholds.
 - Finish when the implementation preserves expected behavior, relevant tests cover changed cases, applicable gates pass, and documentation and agent instructions reflect the result. Record the exact failed or unavailable checks, whether they predate the change, and the remaining uncertainty. Preserve tests and errors during verification.

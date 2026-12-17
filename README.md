@@ -321,9 +321,10 @@ yarn graph:update
 graphify query "CaptureService" --budget 300
 ```
 
-Use Graphify once to orient a coherent task, then reuse the findings and read
-only the relevant source sections. Query again for new dependency questions,
-not before every edit. Start with exact symbols and a small output budget.
+Refresh Graphify and run a focused query before editing for each implementation.
+Use the results to locate the affected code and tests. After the final edit,
+refresh again and query the affected symbol or relationship to verify the index.
+Start with exact symbols and a small output budget.
 
 Husky runs an incremental, code-only Graphify update before every commit and
 blocks the commit if indexing fails. It skips generated output and does not
@@ -331,10 +332,11 @@ regenerate the HTML visualization during commits. Install Graphify with `uv tool
 activates the hooks through the `prepare` script. The hook performs local code
 analysis without LLM extraction tokens. Generated graph output stays ignored.
 Husky replaces the native hook path, so the old post-commit rebuild is inactive.
-Use `yarn graph:update` manually only when an uncommitted structural change must
-be indexed for the current investigation. This command performs local AST
-extraction without an AI key or LLM tokens and preserves existing documentation
-semantics. The installed `update` command does not accept `--code-only`.
+Run `yarn graph:update` for the before and after refreshes. It uses local AST
+extraction and preserves existing documentation semantics. If the standalone
+launcher is blocked, use the installed interpreter recorded in
+`graphify-out/.graphify_python` to run `python -m graphify` with the same
+arguments.
 
 Keep reusable query notes short (target 150 words or fewer), with source references
 and an outcome; do not save full conversations or tool output. Generated graphs,
